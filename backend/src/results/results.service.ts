@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { CreateSubjectDto } from './dto/create-subject.dto';
 import { SaveMarkDto } from './dto/save-mark.dto';
+import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
 
 const MARK_COLUMNS = `st.id AS "studentId", st.name AS "studentName",
   sub.id AS "subjectId", sub.name AS "subjectName", sub.code AS "subjectCode", sub.semester,
@@ -20,19 +21,45 @@ export class ResultsService {
 
   async lookup(user: { id: number; role: UserRole }, registrationNumber: string) {
     const isStudent = user.role === UserRole.STUDENT;
+    const params = isStudent ? [registrationNumber, user.id] : [registrationNumber];
+    const studentFilter = `st.registration_number = $1 ${isStudent ? 'AND st.user_id = $2' : ''}`;
     const rows = await this.dataSource.query(
       `SELECT ${MARK_COLUMNS}
        FROM students st
        LEFT JOIN student_marks sm ON sm.student_id = st.id
        LEFT JOIN subjects sub ON sub.id = sm.subject_id
-       WHERE st.registration_number = $1 ${isStudent ? 'AND st.user_id = $2' : ''}
+       WHERE ${studentFilter}
        ORDER BY sub.semester, sub.name`,
-      isStudent ? [registrationNumber, user.id] : [registrationNumber],
-    );
+      params,
+    ).catch(async (error) => {
+      if (!['42703', '42P01'].includes(error.code)) throw error;
+      // Imported marksheets store one score per course, keyed by registration number.
+      return this.dataSource.query(
+        `SELECT st.id AS "studentId", st.name AS "studentName", true AS imported,
+                sm.id AS "markId", sm.sem_no AS semester, sm.course_code AS "subjectCode",
+                sm.course_name AS "subjectName", sm.marks AS score, sm.imported_internal_mark AS "internalMark"
+         FROM students st LEFT JOIN student_marks sm ON sm.reg_no = st.registration_number
+         WHERE ${studentFilter} ORDER BY sm.sem_no, sm.course_code, sm.id`, params);
+    });
     if (!rows.length) throw new NotFoundException('No matching student record was found.');
     const student = { id: rows[0].studentId, name: rows[0].studentName, registrationNumber };
+    if (rows[0].imported) {
+      return { student, format: 'imported', marks: rows.filter(row => row.markId != null)
+        .map(({ markId, semester, subjectCode, subjectName, score, internalMark }) =>
+          ({ markId, semester, subjectCode, subjectName, score, internalMark })) };
+    }
     const marks = rows.filter(row => row.subjectId != null).map(row => this.withGrade(row));
     return { student, marks };
+  }
+
+  async updateImported(id: number, dto: UpdateImportedMarkDto) {
+    const rows = await this.dataSource.query(
+      `WITH saved AS (
+         UPDATE public.student_marks SET marks = $2, imported_internal_mark = $3
+         WHERE id = $1 RETURNING marks AS score, imported_internal_mark AS "internalMark"
+       ) SELECT * FROM saved`, [id, dto.score, dto.internalMark]);
+    if (!rows.length) throw new NotFoundException('Mark record not found.');
+    return rows[0];
   }
 
   async listSubjects(semester?: number) {

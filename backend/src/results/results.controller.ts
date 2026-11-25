@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Header, HttpCode, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -12,6 +13,12 @@ import { RegistrationNumberDto } from '../students/dto/registration-number.dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ResultsController {
   constructor(private readonly results: ResultsService) {}
+
+  @Patch('imported-marks/:id')
+  @Roles(UserRole.ADMIN)
+  updateImported(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateImportedMarkDto) {
+    return this.results.updateImported(id, dto);
+  }
 
   @Post('lookup')
   @HttpCode(200)

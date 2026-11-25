@@ -812,7 +812,7 @@ export default function App() {
 
         {workspacePage.id === 'results' && (
           <section aria-labelledby="results-heading">
-            <ResultsPanel students={students} canEdit={canEdit} isStudent={role === 'STUDENT'} />
+            <ResultsPanel students={students} canEdit={canEdit} isAdmin={isAdmin} isStudent={role === 'STUDENT'} />
           </section>
         )}
     </RegistryShell>

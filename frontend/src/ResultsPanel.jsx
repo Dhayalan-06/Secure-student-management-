@@ -21,9 +21,10 @@ function gradeFor(percentage) {
  * @param {object} props
  * @param {{ registrationNumber: string | null }[]} [props.students]
  * @param {boolean} [props.canEdit]
+ * @param {boolean} [props.isAdmin]
  * @param {boolean} [props.isStudent]
  */
-export default function ResultsPanel({ students = [], canEdit = false, isStudent = false }) {
+export default function ResultsPanel({ students = [], canEdit = false, isAdmin = false, isStudent = false }) {
   const [record, setRecord] = useState(null);
   const [number, setNumber] = useState('');
   const [revealed, setRevealed] = useState(false);
@@ -95,6 +96,12 @@ export default function ResultsPanel({ students = [], canEdit = false, isStudent
   }, [record]);
 
   if (record) {
+    if (record.format === 'imported') {
+      return <ImportedMarksheet record={record} isAdmin={isAdmin} onClose={isStudent ? null : () => {
+        returnFocus.current = true;
+        setRecord(null);
+      }} />;
+    }
     return <Marksheet record={record} canEdit={canEdit} close={() => {
       returnFocus.current = true;
       autoStarted.current = false;
@@ -159,6 +166,83 @@ export default function ResultsPanel({ students = [], canEdit = false, isStudent
       </section>
     </div>
   );
+}
+
+function ImportedMarksheet({ record, isAdmin, onClose }) {
+  const [marks, setMarks] = useState(record.marks);
+  const [editor, setEditor] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await api.patch('/results/imported-marks/' + editor.markId, {
+        score: Number(form.get('score')),
+        internalMark: form.get('internal') === '' ? null : Number(form.get('internal')),
+      });
+      setMarks(previous => previous.map(row => row.markId === editor.markId ? { ...row, ...data } : row));
+      setEditor(null);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save these marks.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const terms = [...new Set(record.marks.map(row => String(row.semester)))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }));
+  const [term, setTerm] = useState(terms[terms.length - 1]);
+  const rows = marks.filter(row => String(row.semester) === term);
+  const scoreOf = row => {
+    if (row.score == null || String(row.score).trim() === '') return null;
+    const value = Number(row.score);
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  };
+  const scores = rows.map(scoreOf).filter(value => value !== null);
+  const total = scores.reduce((sum, value) => sum + value, 0);
+  const percentage = scores.length ? total / scores.length : null;
+  return <div className="exam-portal">
+    <header className="exam-record-head">
+      <div><h2 id="results-heading">Semester results</h2><p>{record.student.name} · {record.student.registrationNumber}</p></div>
+      {onClose && <button className="exam-secondary" type="button" onClick={onClose}>Look up another student</button>}
+    </header>
+    <dl className="exam-totals">
+      <div><dt>Published marks</dt><dd>{total} / {scores.length * 100}</dd></div>
+      <div><dt>Percentage</dt><dd>{percentage === null ? '—' : percentage.toFixed(2) + '%'}</dd></div>
+      <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
+    </dl>
+    <section className="exam-register" aria-label="Semester marks">
+      {terms.length ? <>
+        <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
+          {terms.map(value => <option key={value} value={value}>Semester {value}</option>)}
+        </select></label></div>
+        {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
+          <h3>Edit marks · {editor.subjectName}</h3>
+          <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
+          <label>Internal marks (out of 100)<input name="internal" type="number" min="0" max="100" defaultValue={editor.internalMark ?? ''} /></label>
+          <div className="exam-editor-actions"><button className="exam-primary" disabled={busy}>Save marks</button>
+            <button type="button" className="exam-secondary" disabled={busy} onClick={() => { setEditor(null); setError(''); }}>Cancel</button></div>
+        </form>}
+        {error && <p role="alert" className="exam-error">{error}</p>}
+        <div className="exam-table-scroll"><table>
+          <thead><tr><th>Subject</th><th>Marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
+          <tbody>{rows.map(row => {
+            const score = scoreOf(row);
+            const grade = score === null ? null : gradeFor(score);
+            return <tr key={row.markId}>
+              <th scope="row"><span>{row.subjectCode}</span>{row.subjectName}</th>
+              <td>{score === null ? row.score ?? '—' : score + ' / 100'}</td>
+              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / 100'}</td>}
+              <td><span className={'exam-grade ' + (grade === null ? 'pending' : grade === 'Fail' ? 'failed' : '')}>{grade ?? '—'}</span></td>
+              {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} onClick={() => { setEditor(row); setError(''); }}>Edit</button></td>}
+            </tr>;
+          })}</tbody>
+        </table></div>
+      </> : <p className="exam-empty">No marks recorded.</p>}
+    </section>
+  </div>;
 }
 
 function Marksheet({ record, canEdit, close }) {
