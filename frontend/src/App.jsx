@@ -16,12 +16,46 @@ const emptyRegistrationProfile = {
   cgpa: '',
 };
 
+const DEPARTMENTS = ['CSE', 'IT', 'CIVIL', 'EEE', 'ECE', 'MECH'];
+
+const TUITION_RATES = {
+  CSE: 85000,
+  IT: 60000,
+  CIVIL: 55000,
+  EEE: 50000,
+  ECE: 50000,
+  MECH: 50000,
+};
+
+const EXAM_RATE_PER_PAPER = 225;
+
 const emptyFeeForm = {
   studentId: '',
-  description: '',
+  feeType: '',
+  department: '',
+  numberOfPapers: '',
   amount: '',
   dueDate: '',
 };
+
+function calculateFeeAmount(form) {
+  const { feeType, department, numberOfPapers } = form;
+  if (feeType === 'Tuition Fee') {
+    if (!department || !(department in TUITION_RATES)) return null;
+    return TUITION_RATES[department];
+  }
+  if (feeType === 'Exam Fee') {
+    const papers = Number(numberOfPapers);
+    if (numberOfPapers === '' || !Number.isInteger(papers) || papers <= 0) return null;
+    return papers * EXAM_RATE_PER_PAPER;
+  }
+  return null;
+}
+
+function isFeeFormValid(form) {
+  if (!form.studentId || !form.feeType || !form.department || !form.dueDate) return false;
+  return calculateFeeAmount(form) !== null;
+}
 
 const workspacePages = [
   {
@@ -409,10 +443,14 @@ export default function App() {
     setError('');
     setMessage('');
     try {
+      if (!isFeeFormValid(feeForm)) {
+        throw new Error('Please complete all required fields correctly.');
+      }
+      const amount = calculateFeeAmount(feeForm);
       await api.post('/fees', {
         studentId: Number(feeForm.studentId),
-        description: feeForm.description.trim(),
-        amount: Number(feeForm.amount),
+        description: feeForm.feeType,
+        amount,
         dueDate: feeForm.dueDate,
       });
       setShowFeeForm(false);
@@ -592,27 +630,71 @@ export default function App() {
                       )}
                     </label>
                     <label className="text-sm font-medium text-foreground">
-                      Fee Description
-                      <input
+                      Fee Type
+                      <select
                         className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
                         required
-                        minLength={2}
-                        maxLength={120}
-                        value={feeForm.description}
-                        onChange={(e) => setFeeForm((current) => ({ ...current, description: e.target.value }))}
-                        placeholder="Semester fee"
-                      />
+                        value={feeForm.feeType}
+                        onChange={(e) => {
+                          const type = e.target.value;
+                          const next = { ...feeForm, feeType: type };
+                          if (type !== 'Exam Fee') {
+                            next.numberOfPapers = '';
+                          }
+                          next.amount = calculateFeeAmount(next) ?? '';
+                          setFeeForm(next);
+                        }}
+                      >
+                        <option value="">Select fee type</option>
+                        <option value="Tuition Fee">Tuition Fee</option>
+                        <option value="Exam Fee">Exam Fee</option>
+                      </select>
                     </label>
+                    <label className="text-sm font-medium text-foreground">
+                      Department
+                      <select
+                        className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
+                        required
+                        value={feeForm.department}
+                        onChange={(e) => {
+                          const next = { ...feeForm, department: e.target.value };
+                          next.amount = calculateFeeAmount(next) ?? '';
+                          setFeeForm(next);
+                        }}
+                      >
+                        <option value="">Select department</option>
+                        {DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {feeForm.feeType === 'Exam Fee' && (
+                      <>
+                        <label htmlFor="fee-papers" className="text-sm font-medium text-foreground">
+                          Number of Papers
+                        </label>
+                        <input
+                          id="fee-papers"
+                          className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
+                          type="text"
+                          required
+                          value={feeForm.numberOfPapers}
+                          onChange={(e) => {
+                            const next = { ...feeForm, numberOfPapers: e.target.value };
+                            next.amount = calculateFeeAmount(next) ?? '';
+                            setFeeForm(next);
+                          }}
+                          placeholder=""
+                        />
+                        <p className="mt-1 text-xs text-muted">₹225 per paper</p>
+                      </>
+                    )}
                     <label className="text-sm font-medium text-foreground">
                       Amount (₹)
                       <input
                         className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        required
-                        value={feeForm.amount}
-                        onChange={(e) => setFeeForm((current) => ({ ...current, amount: e.target.value }))}
+                        readOnly
+                        value={feeForm.amount === '' ? '' : `₹${Number(feeForm.amount).toLocaleString('en-IN')}`}
                       />
                     </label>
                     <label className="text-sm font-medium text-foreground">
@@ -628,7 +710,7 @@ export default function App() {
                     <div className="sm:col-span-2 lg:col-span-4">
                       <button
                         type="submit"
-                        disabled={busy || !students.length}
+                        disabled={busy || !students.length || !isFeeFormValid(feeForm)}
                         className="water-bubble-btn rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                       >
                         {busy ? 'Saving...' : 'Create Pending Fee'}

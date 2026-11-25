@@ -22,3 +22,6 @@ global.ResizeObserver = jest.fn().mockImplementation(() => ({
   unobserve: jest.fn(),
   disconnect: jest.fn(),
 }));
+
+// jsdom does not implement window.scrollTo
+window.scrollTo = jest.fn();

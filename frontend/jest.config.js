@@ -8,4 +8,7 @@ export default {
       { tsconfig: { allowJs: true, jsx: 'react-jsx', module: 'CommonJS', moduleResolution: 'node' } },
     ],
   },
+  moduleNameMapper: {
+    '\\.css$': '<rootDir>/src/__mocks__/styleMock.js',
+  },
 };
