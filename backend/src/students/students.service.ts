@@ -185,7 +185,12 @@ export class StudentsService {
 
   private async saveProfile(students: Repository<Student>, student: Student) {
     try {
-      return await students.save(student);
+      const saved = await students.save(student);
+      if (!saved.registrationNumber) {
+        const stored = await students.findOneByOrFail({ id: saved.id });
+        saved.registrationNumber = stored.registrationNumber;
+      }
+      return saved;
     } catch (error) {
       if (error?.driverError?.code === '23505' &&
           error.driverError.constraint === 'uq_students_registration_number') {
