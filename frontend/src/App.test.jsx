@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { api } from './services/api';
@@ -37,6 +37,11 @@ function renderAppAsAdmin() {
   return render(<BrowserRouter><App /></BrowserRouter>);
 }
 
+async function chooseStudent(id) {
+  fireEvent.click(screen.getByRole('button', { name: 'Show students' }));
+  fireEvent.click(await screen.findByRole('option', { name: `Student ${id} (#${id})` }));
+}
+
 beforeEach(() => {
   jest.resetAllMocks();
   localStorage.removeItem('accessToken');
@@ -54,6 +59,7 @@ it('loads all paginated student pages for the Add Fee dropdown and matches the A
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   const addFee = await screen.findByRole('button', { name: /\+ Add Fee/ });
   fireEvent.click(addFee);
+  fireEvent.click(screen.getByRole('button', { name: 'Show students' }));
 
   await waitFor(() => expect(screen.getByText('Loading students…')).toBeInTheDocument());
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
@@ -68,13 +74,11 @@ it('loads all paginated student pages for the Add Fee dropdown and matches the A
   expect(studentCalls.every(([, cfg]) => cfg.params.limit === LIMIT)).toBe(true);
 
   // Unique selectable student IDs equal the API total (700), excluding the placeholder.
-  const studentSelect = screen.getByLabelText('Student');
-  const options = studentSelect.querySelectorAll('option');
-  const selectable = Array.from(options).filter((o) => !o.disabled && o.value !== '');
-  expect(selectable.length).toBe(TOTAL_STUDENTS);
+  expect(within(screen.getByRole('listbox', { name: 'Students' })).getAllByRole('option')).toHaveLength(TOTAL_STUDENTS);
 
   // Select a student from the last page and submit; POST carries that student's ID.
-  fireEvent.change(screen.getByLabelText('Student'), { target: { value: '700' } });
+  fireEvent.click(screen.getByRole('option', { name: 'Student 700 (#700)' }));
+  expect(screen.getByRole('combobox', { name: 'Student' })).toHaveValue('Student 700 (#700)');
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Tuition Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
   fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
@@ -86,6 +90,34 @@ it('loads all paginated student pages for the Add Fee dropdown and matches the A
     expect.objectContaining({ studentId: 700, description: 'Tuition Fee', amount: 85000, dueDate: '2026-12-01' })));
 });
 
+it('filters Add Fee students by name, ID, and email', async () => {
+  renderAppAsAdmin();
+  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
+  fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show students' }));
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Student 700 (#700)' })).toBeInTheDocument());
+
+  const search = screen.getByRole('combobox', { name: 'Student' });
+  fireEvent.change(search, { target: { value: 'student 700' } });
+  expect(within(screen.getByRole('listbox', { name: 'Students' })).getAllByRole('option')).toHaveLength(1);
+  expect(screen.getByRole('option', { name: 'Student 700 (#700)' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('option', { name: 'Student 700 (#700)' }));
+  expect(search).toHaveValue('Student 700 (#700)');
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: 's42@example.edu' } });
+  expect(search).toHaveValue('s42@example.edu');
+  expect(screen.getByRole('option', { name: 'Student 42 (#42)' })).toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: '700' } });
+  expect(screen.getByRole('option', { name: 'Student 700 (#700)' })).toBeInTheDocument();
+  fireEvent.change(search, { target: { value: 'no matching student' } });
+  expect(screen.getByText('No students found')).toBeInTheDocument();
+  fireEvent.change(search, { target: { value: '' } });
+  expect(within(screen.getByRole('listbox', { name: 'Students' })).getAllByRole('option')).toHaveLength(TOTAL_STUDENTS);
+});
+
 it('calculates tuition fee amounts for all six departments', async () => {
   renderAppAsAdmin();
   await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
@@ -93,7 +125,7 @@ it('calculates tuition fee amounts for all six departments', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
 
-  fireEvent.change(screen.getByLabelText('Student'), { target: { value: '1' } });
+  await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Tuition Fee' } });
   fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
 
@@ -111,7 +143,7 @@ it('calculates exam fee amount from number of papers', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
 
-  fireEvent.change(screen.getByLabelText('Student'), { target: { value: '1' } });
+  await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
   fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
@@ -136,7 +168,7 @@ it('rejects invalid paper counts and blocks submission', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
 
-  fireEvent.change(screen.getByLabelText('Student'), { target: { value: '1' } });
+  await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
   fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
@@ -168,7 +200,7 @@ it('switching fee types clears stale amounts and keeps student and due date', as
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
 
-  fireEvent.change(screen.getByLabelText('Student'), { target: { value: '1' } });
+  await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'IT' } });
@@ -184,7 +216,7 @@ it('switching fee types clears stale amounts and keeps student and due date', as
   expect(screen.getByLabelText('Department')).toHaveValue('IT');
   expect(screen.queryByLabelText('Number of Papers')).not.toBeInTheDocument();
   expect(amountField).toHaveValue('₹60,000');
-  expect(screen.getByLabelText('Student')).toHaveValue('1');
+  expect(screen.getByRole('combobox', { name: 'Student' })).toHaveValue('Student 1 (#1)');
   expect(screen.getByLabelText('Due Date')).toHaveValue('2026-12-01');
 
   // Switch back to Exam Fee: empty papers, blank amount
@@ -199,15 +231,13 @@ it('shows an error with retry when a page fails instead of a partial list', asyn
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   const addFee = await screen.findByRole('button', { name: /\+ Add Fee/ });
   fireEvent.click(addFee);
+  fireEvent.click(screen.getByRole('button', { name: 'Show students' }));
 
   api.get.mockResolvedValueOnce(studentPage(1)).mockRejectedValueOnce(new Error('boom'));
 
   await waitFor(() => expect(screen.getByText('Loading students…')).toBeInTheDocument());
   await waitFor(() => expect(screen.getByText('Failed to load students')).toBeInTheDocument());
-  expect(screen.getByRole('option', { disabled: true, name: /Failed to load students/ })).toBeInTheDocument();
-  const failedStudents = screen.getByText('Failed to load students');
-  const studentsRetry = failedStudents.closest('label')?.querySelector('button') ||
-    screen.getAllByRole('button', { name: /Retry/ }).find((b) => b.closest('label')?.contains(failedStudents));
+  const studentsRetry = screen.getByRole('button', { name: 'Retry loading students' });
   expect(studentsRetry).toBeInTheDocument();
 
   fireEvent.click(studentsRetry);

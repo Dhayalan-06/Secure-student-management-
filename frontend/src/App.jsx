@@ -6,6 +6,7 @@ import StudentRegister from './StudentRegister';
 import AuthPage from './AuthPage';
 import RegistryShell from './RegistryShell';
 import WorkspaceHome from './WorkspaceHome';
+import FeeStudentCombobox from './FeeStudentCombobox';
 import './registry.css';
 import './results.css';
 
@@ -428,7 +429,7 @@ export default function App() {
       }
       setFeeStudents(unique);
       setFeeStudentsStatus('ready');
-    } catch (e) {
+    } catch {
       if (controller.signal.aborted) return;
       setFeeStudentsStatus('error');
       setFeeStudents([]);
@@ -608,27 +609,13 @@ export default function App() {
 
                 {showFeeForm && isAdmin && (
                   <form onSubmit={saveFee} className="mb-6 grid gap-4 rounded-2xl border border-divider bg-raised/50 p-5 sm:p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-                    <label className="text-sm font-medium text-foreground">
-                      Student
-                      <select
-                        className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
-                        required
-                        value={feeForm.studentId}
-                        onChange={(e) => setFeeForm((current) => ({ ...current, studentId: e.target.value }))}
-                      >
-                        <option value="">Select a student</option>
-                        {feeStudentsStatus === 'loading' && <option disabled>Loading students…</option>}
-                        {feeStudentsStatus === 'error' && <option disabled>Failed to load students</option>}
-                        {feeStudentsStatus === 'ready' && feeStudents.map((student) => (
-                          <option key={student.id} value={student.id}>{student.name} (#{student.id})</option>
-                        ))}
-                      </select>
-                      {feeStudentsStatus === 'error' && (
-                        <button type="button" onClick={loadFeeStudents} className="mt-1 water-bubble-btn rounded-lg border border-divider px-3 py-1 text-xs font-medium hover:bg-raised cursor-pointer">
-                          Retry
-                        </button>
-                      )}
-                    </label>
+                    <FeeStudentCombobox
+                      students={feeStudents}
+                      status={feeStudentsStatus}
+                      value={feeForm.studentId}
+                      onChange={(studentId) => setFeeForm((current) => ({ ...current, studentId }))}
+                      onRetry={loadFeeStudents}
+                    />
                     <label className="text-sm font-medium text-foreground">
                       Fee Type
                       <select
