@@ -51,13 +51,13 @@ afterEach(() => {
   localStorage.removeItem('accessToken');
 });
 
-it('shows Issue Results only in admin navigation', async () => {
+it('shows Publish Result only in admin navigation', async () => {
   const admin = renderAppAsAdmin();
-  expect(await screen.findByRole('link', { name: 'Issue Results' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Publish Result' })).toBeInTheDocument();
   admin.unmount();
   renderAppAsAdmin('STAFF');
   await screen.findByText('Campus Registry');
-  expect(screen.queryByRole('link', { name: 'Issue Results' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Publish Result' })).not.toBeInTheDocument();
 });
 
 it('loads all paginated student pages for the Add Fee dropdown and matches the API total', async () => {

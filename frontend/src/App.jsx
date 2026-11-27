@@ -93,7 +93,7 @@ const workspacePages = [
     ),
   },
   {
-    id: 'issue-results', path: '/issue-results', label: 'Issue Results',
+    id: 'issue-results', path: '/issue-results', label: 'Publish Result',
     icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
   },
 ];
@@ -101,7 +101,7 @@ const workspacePages = [
 const FEE_PAGE_SIZE = 12;
 
 export default function App() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const path = pathname.toLowerCase().replace(/\/+$/, '');
   const mode = path === '/register' ? 'register' : 'login';
@@ -885,10 +885,11 @@ export default function App() {
 
         {workspacePage.id === 'results' && (
           <section aria-labelledby="results-heading">
-            <ResultsPanel students={students} canEdit={isAdmin} isAdmin={isAdmin} isStudent={role === 'STUDENT'} />
+            <ResultsPanel students={students} profileStatus={studentStatus} canEdit={isAdmin} isAdmin={isAdmin} isStudent={isStudent}
+              onEditSemester={(student, semester) => navigate('/issue-results', { state: { student, semester } })} />
           </section>
         )}
-        {workspacePage.id === 'issue-results' && isAdmin && <IssueResults />}
+        {workspacePage.id === 'issue-results' && isAdmin && <IssueResults initialEdit={state} />}
     </RegistryShell>
   );
 }

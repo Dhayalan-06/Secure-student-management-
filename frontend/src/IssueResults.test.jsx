@@ -18,6 +18,41 @@ beforeEach(() => {
   });
 });
 
+test('opens previously issued results from the list and selects the released semester for editing', async () => {
+  const original = api.get.getMockImplementation();
+  api.get.mockImplementation((url, options) => url === '/results/statuses'
+    ? Promise.resolve({ data: [{ studentId: student.id, semester: 1, published: true }] })
+    : original(url, options));
+  api.post.mockResolvedValue({ data: { student, marks: [{
+    subjectId: subject.id, subjectCode: subject.code, subjectName: subject.name,
+    semester: 1, total: 97.5, internalMark: 39, published: true,
+  }] } });
+  render(<IssueResults />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Issued Results' }));
+  expect(await screen.findByRole('cell', { name: '97.50 / 100' })).toBeVisible();
+  expect(screen.getByText('M101')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit marks for Mathematics' }));
+  expect(screen.getByLabelText('Semester')).toHaveValue('1');
+  expect(await screen.findByLabelText('Mathematics external marks')).toBeVisible();
+});
+
+test('publishing a saved draft opens its released sheet and changes the list action', async () => {
+  const mark = { subjectId: subject.id, semester: 1, subjectCode: subject.code, subjectName: subject.name,
+    internalMark: 39, semesterMark: 78, total: 97.5 };
+  api.post.mockImplementation(async url => url === '/results/lookup'
+    ? { data: { student, marks: [{ ...mark, published: true }] } } : { data: mark });
+  const internal = await openStudent();
+  fireEvent.change(internal, { target: { value: '39' } });
+  fireEvent.change(screen.getByLabelText('Mathematics external marks'), { target: { value: '78' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft marks' }));
+  const publish = screen.getByRole('button', { name: 'Publish Result' });
+  await waitFor(() => expect(publish).toBeEnabled());
+  fireEvent.click(publish);
+  expect(await screen.findByRole('cell', { name: '97.50 / 100' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to student list' }));
+  expect(screen.getByRole('button', { name: 'Issued Results' })).toBeVisible();
+});
+
 async function openStudent() {
   render(<IssueResults />);
   expect(screen.queryByLabelText('Semester')).not.toBeInTheDocument();

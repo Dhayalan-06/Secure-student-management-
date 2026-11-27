@@ -15,8 +15,13 @@ function errorMessage(error, fallback) {
  * @param {boolean} [props.canEdit]
  * @param {boolean} [props.isAdmin]
  * @param {boolean} [props.isStudent]
+ * @param {string} [props.profileStatus]
+ * @param {string} [props.registrationNumber]
+ * @param {number} [props.initialSemester]
+ * @param {Function} [props.onClose]
+ * @param {Function} [props.onEditSemester]
  */
-export default function ResultsPanel({ students = [], canEdit = false, isAdmin = false, isStudent = false }) {
+export default function ResultsPanel({ students = [], canEdit = false, isAdmin = false, isStudent = false, profileStatus = 'ready', registrationNumber, initialSemester, onClose, onEditSemester }) {
   const [record, setRecord] = useState(null);
   const [number, setNumber] = useState('');
   const [revealed, setRevealed] = useState(false);
@@ -25,7 +30,7 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
   const request = useRef(null);
   const numberInput = useRef(null);
   const returnFocus = useRef(false);
-  const autoStarted = useRef(false);
+  const [retry, setRetry] = useState(0);
 
   const studentNumber = isStudent
     ? students.find((student) => student.registrationNumber)?.registrationNumber ?? null
@@ -33,8 +38,7 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
 
   useEffect(() => () => request.current?.abort(), []);
 
-  async function performLookup(registrationNumber) {
-    const controller = new AbortController();
+  async function performLookup(registrationNumber, controller = new AbortController()) {
     request.current = controller;
     setChecking(true);
     setError('');
@@ -53,7 +57,7 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
       }
     } finally {
       if (!controller.signal.aborted) setChecking(false);
-      request.current = null;
+      if (request.current === controller) request.current = null;
     }
   }
 
@@ -68,45 +72,35 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
     performLookup(registrationNumber);
   }
 
-  // Students: their registration is already on file, so open their marksheet
-  // automatically instead of asking for a hall ticket. Admin/staff keep the
-  // hall-ticket box to look up any specific student.
+  const automaticNumber = registrationNumber || studentNumber;
   useEffect(() => {
-    if (!isStudent || autoStarted.current || checking || record) return;
-    if (students.length === 0) return; // student profile still loading
-    if (!studentNumber) {
-      setError('Your registration number is not assigned yet. Please contact the administration.');
-      autoStarted.current = true;
-      return;
-    }
-    autoStarted.current = true;
-    performLookup(studentNumber);
-  }, [isStudent, students, studentNumber, checking, record]);
+    setRecord(null);
+    setError('');
+    setChecking(false);
+    if (!automaticNumber) return;
+    const controller = new AbortController();
+    performLookup(automaticNumber, controller);
+    return () => controller.abort();
+  }, [automaticNumber, retry]);
 
   useEffect(() => {
     if (!record && returnFocus.current) numberInput.current?.focus();
   }, [record]);
 
   if (record) {
-    if (isStudent && record.marks.length === 0) return <ResultsPending />;
-    if (record.format === 'imported') {
-      return <ImportedMarksheet record={record} isAdmin={isAdmin} onClose={isStudent ? null : () => {
-        returnFocus.current = true;
-        setRecord(null);
-      }} />;
-    }
-    // A student whose lookup succeeded but has no published marks sees an
-    // animated "results not issued yet" placeholder instead of an empty marksheet.
-    if (record && record.marks.length === 0 && isStudent) return <ResultsPending />;
-    return <Marksheet record={record} canEdit={canEdit} close={isStudent ? null : () => {
+    const close = onClose || (isStudent ? null : () => {
       returnFocus.current = true;
-      autoStarted.current = false;
       setRecord(null);
-    }} />;
+    });
+    const released = record.marks.filter(row => row.published !== false);
+    if (released.length) return <ReleasedMarksheet record={record} released={released}
+      isAdmin={isAdmin} onClose={close} onEditSemester={onEditSemester} initialSemester={initialSemester}
+      closeLabel={registrationNumber ? 'Back to student list' : 'Look up another student'} />;
+    if (!canEdit || registrationNumber) return <ResultsPending close={close} refresh={isStudent ? () => setRetry(value => value + 1) : null} />;
+    return <Marksheet record={record} canEdit={canEdit} close={close} />;
   }
 
-  // Student view: no hall-ticket box — results load from the registered account.
-  if (isStudent) {
+  if (isStudent || registrationNumber) {
     return (
       <div className="exam-portal">
         <section className="exam-access">
@@ -117,9 +111,12 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
             ) : error ? (
               <>
                 <p id="exam-access-error" role="alert" className="exam-error">{error}</p>
-                <p>Your results could not be loaded. Please contact the administration.</p>
+                <button type="button" className="exam-secondary" onClick={() => setRetry(value => value + 1)}>Try again</button>
+                {onClose && <button type="button" className="exam-secondary" onClick={onClose}>Back to student list</button>}
               </>
-            ) : students.length === 0 ? (
+            ) : profileStatus === 'error' && !automaticNumber ? (
+              <p role="alert">Could not load your student profile. Reopen Semester results after refreshing the page.</p>
+            ) : profileStatus === 'loading' || automaticNumber ? (
               <p>Loading your registration…</p>
             ) : (
               <>
@@ -164,16 +161,22 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
   );
 }
 
-function ResultsPending() {
+function ResultsPending({ close, refresh }) {
   return <div className="exam-portal exam-not-issued" role="status" aria-live="polite">
     <h2 id="results-heading">Results not issued yet</h2>
     <p>Your semester results will appear here after the administration publishes them.</p>
-    <span className="dots" role="status" aria-label="Loading"><span /><span /><span /></span>
+    {refresh && <button type="button" className="exam-secondary" onClick={refresh}>Check for results</button>}
+    {close && <button type="button" className="exam-secondary" onClick={close}>Back</button>}
   </div>;
 }
 
-function ImportedMarksheet({ record, isAdmin, onClose }) {
-  const [marks, setMarks] = useState(record.marks);
+function displayCode(row) {
+  const code = row.subjectCode ?? '';
+  return row.subjectId == null ? code : code.replace(/^(?:IMP-D\d+-S\d+-|D\d+S\d+-)/, '');
+}
+
+function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester, initialSemester, closeLabel }) {
+  const [marks, setMarks] = useState(released);
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -195,11 +198,13 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
       setBusy(false);
     }
   }
-  const terms = [...new Set(record.marks.map(row => String(row.semester)))].sort((a, b) =>
+  const terms = [...new Set(marks.map(row => String(row.semester)))].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }));
-  const [term, setTerm] = useState(terms[terms.length - 1]);
-  const rows = marks.filter(row => String(row.semester) === term);
+  const [term, setTerm] = useState(terms.includes(String(initialSemester)) ? String(initialSemester) : terms[terms.length - 1]);
+  const rows = marks.filter(row => String(row.semester) === term)
+    .sort((a, b) => displayCode(a).localeCompare(displayCode(b)));
   const scoreOf = row => {
+    if (row.subjectId != null) return Number(row.total);
     if (row.score == null || String(row.score).trim() === '') return null;
     const value = Number(row.score);
     if (!Number.isFinite(value) || value < 0 || value > 100) return null;
@@ -211,7 +216,7 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
   return <div className="exam-portal">
     <header className="exam-record-head">
       <div><h2 id="results-heading">Semester results</h2><p>{record.student.name} · {record.student.registrationNumber}</p></div>
-      {onClose && <button className="exam-secondary" type="button" onClick={onClose}>Look up another student</button>}
+      {onClose && <button className="exam-secondary" type="button" onClick={onClose}>{closeLabel}</button>}
     </header>
     <dl className="exam-totals">
       <div><dt>Weighted marks</dt><dd>{total.toFixed(2)} / {scores.length * 100}</dd></div>
@@ -220,8 +225,7 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
       <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
       <div><dt>Conduct</dt><dd className={percentage === null ? 'exam-conduct-badge default' :
           percentage < 40 ? 'exam-conduct-badge fail' : percentage >= 90 ? 'exam-conduct-badge distinction' : 'exam-conduct-badge default'}>
-          {percentage === null ? '—' : (percentage >= 90 ? 'Passed With Distinction' : percentage >= 80 ? 'Excellent' :
-            percentage >= 70 ? 'Great' : percentage >= 60 ? 'Good' : percentage >= 40 ? 'Satisfactory' : 'FAIL')}</dd></div>
+          {percentage === null ? '—' : conductFor(percentage)}</dd></div>
     </dl>
     <section className="exam-register" aria-label="Semester marks">
       {terms.length ? <>
@@ -237,16 +241,20 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
         </form>}
         {error && <p role="alert" className="exam-error">{error}</p>}
         <div className="exam-table-scroll"><table>
+          <caption className="sr-only">Semester {term} marks for {record.student.name}</caption>
           <thead><tr><th>Subject</th><th>Weighted marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
           <tbody>{rows.map(row => {
             const score = scoreOf(row);
             const grade = score === null ? null : gradeFor(score);
-            return <tr key={row.markId}>
-              <th scope="row"><span>{row.subjectCode}</span>{row.subjectName}</th>
+            return <tr key={row.markId ?? row.subjectId}>
+              <th scope="row"><span>{displayCode(row)}</span>{row.subjectName}</th>
               <td>{score === null ? row.score ?? '—' : score.toFixed(2) + ' / 100'}</td>
-              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / 40'}</td>}
+              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / ' + (row.maxInternal ?? 40)}</td>}
               <td><span className={'exam-grade ' + (grade === null ? 'pending' : grade === 'Fail' ? 'failed' : '')}>{grade ?? '—'}</span></td>
-              {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} onClick={() => { setEditor(row); setError(''); }}>Edit</button></td>}
+              {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} aria-label={'Edit marks for ' + row.subjectName} onClick={() => {
+                if (row.subjectId != null) onEditSemester(record.student, Number(term));
+                else { setEditor(row); setError(''); }
+              }}>Edit</button></td>}
             </tr>;
           })}</tbody>
         </table></div>
@@ -276,13 +284,13 @@ function Marksheet({ record, canEdit, close }) {
       .then(({ data }) => {
         if (!Array.isArray(data)) throw new Error('Invalid subject list');
         if (!controller.signal.aborted) {
-          setSubjects(data);
+          setSubjects(data.filter(subject => subject.departmentId == null || subject.departmentId === record.student.departmentId));
           setCatalogState('ready');
         }
       })
       .catch(() => { if (!controller.signal.aborted) setCatalogState('error'); });
     return () => controller.abort();
-  }, [catalogVersion]);
+  }, [catalogVersion, record.student.departmentId]);
 
   const termMarks = marks.filter(mark => Number(mark.semester) === semester);
   const bySubject = new Map(termMarks.map(mark => [mark.subjectId, mark]));

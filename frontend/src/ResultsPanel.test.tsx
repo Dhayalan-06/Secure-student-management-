@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ResultsPanel from './ResultsPanel';
 import { api } from './services/api';
@@ -46,17 +47,20 @@ test('keeps the record closed after a mismatched number', async () => {
 });
 
 test('shows the verified marksheet, switches semesters, and closes it without storing the number', async () => {
-  post.mockResolvedValue({ data: { student, marks } });
+  const firstTerm = { ...marks[0], subjectId: 1, subjectName: 'Mathematics', subjectCode: 'IMP-D2-S1-M101', semester: 1 };
+  post.mockResolvedValue({ data: { student, marks: [...marks, firstTerm] } });
   render(<ResultsPanel canEdit={false} />);
   lookUp();
   expect(post).toHaveBeenCalledWith('/results/lookup', { registrationNumber: 'REG-014' }, expect.anything());
   const table = await screen.findByRole('table', { name: 'Semester 2 marks for Test Student' });
-  expect(within(table).getByText('0 / 25')).toBeInTheDocument();
+  expect(within(table).getByText('68.00 / 100')).toBeInTheDocument();
   expect(within(table).getByText('B+')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add subject' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Semester'), { target: { value: '1' } });
-  expect(await screen.findByText('Pending')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Close marksheet' }));
+  expect(screen.getByText('M101')).toBeVisible();
+  expect(screen.queryByText('Pending')).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Look up another student' }));
   expect(screen.getByLabelText('Hall ticket / registration number')).toHaveValue('');
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
@@ -83,7 +87,7 @@ test('lets an authorized editor enter a zero and save marks only for the verifie
 
 test('student view has no hall ticket box and opens results using the registered number', async () => {
   post.mockResolvedValue({ data: { student: studentWithNumber, marks } });
-  render(<ResultsPanel students={[studentWithNumber]} canEdit={false} isStudent />);
+  render(<StrictMode><ResultsPanel students={[studentWithNumber]} canEdit={false} isStudent /></StrictMode>);
   // No hall-ticket input for students
   expect(screen.queryByLabelText('Hall ticket / registration number')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'View results' })).not.toBeInTheDocument();
