@@ -4,6 +4,7 @@ import LoginFeatures from './LoginFeatures';
 import InteractiveCTAButton from './InteractiveCTAButton';
 import { GoogleLogin } from '@react-oauth/google';
 import { ThemeSwitch } from './ThemeSwitch';
+import { DEPARTMENTS } from './departments';
 
 /* ─── SSM Logo ─────────────────────────────────────────────────────────────── */
 function SSMLogo({ size = 36 }) {
@@ -134,48 +135,35 @@ export default function AuthPage({
                     <label htmlFor="auth-department" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">
                       Department
                     </label>
-                    <input
+                    <select
                       id="auth-department"
                       className={inputCls}
-                      type="text"
-                      placeholder="Computer Science"
-                      minLength={2}
-                      maxLength={100}
                       required
                       value={registrationProfile.department}
-                      onChange={(e) => setRegistrationProfile((c) => ({ ...c, department: e.target.value }))}
-                    />
+                      onChange={(e) => {
+                        const department = e.target.value;
+                        setRegistrationProfile((c) => ({ ...c, department }));
+                      }}
+                    >
+                      <option value="">Select a department</option>
+                      {DEPARTMENTS.map((department) => (
+                        <option key={department} value={department}>{department}</option>
+                      ))}
+                    </select>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="auth-age" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">Age</label>
-                      <input
-                        id="auth-age"
-                        className={inputCls}
-                        type="number"
-                        min="16"
-                        max="100"
-                        placeholder="20"
-                        required
-                        value={registrationProfile.age}
-                        onChange={(e) => setRegistrationProfile((c) => ({ ...c, age: e.target.value }))}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="auth-cgpa" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">CGPA</label>
-                      <input
-                        id="auth-cgpa"
-                        className={inputCls}
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.01"
-                        placeholder="8.50"
-                        required
-                        value={registrationProfile.cgpa}
-                        onChange={(e) => setRegistrationProfile((c) => ({ ...c, cgpa: e.target.value }))}
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="auth-age" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">Age</label>
+                    <input
+                      id="auth-age"
+                      className={inputCls}
+                      type="number"
+                      min="16"
+                      max="100"
+                      placeholder="20"
+                      required
+                      value={registrationProfile.age}
+                      onChange={(e) => setRegistrationProfile((c) => ({ ...c, age: e.target.value }))}
+                    />
                   </div>
                 </>
               )}

@@ -95,7 +95,7 @@ export class AuthService implements OnModuleInit {
             email,
             department,
             age: dto.age,
-            cgpa: dto.cgpa,
+            cgpa: 0,
             user: newUser,
           }),
         );

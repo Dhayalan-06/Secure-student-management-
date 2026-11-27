@@ -66,7 +66,7 @@ For iOS development on a Mac with Xcode, run `npm run ios:add` once and `npm run
 Public registration always creates a `student` role. Never accept a role from a public registration request.
 
 ## API
-- `POST /auth/register` `{ "email": "...", "password": "...", "name": "...", "department": "...", "age": 20, "cgpa": 8.5 }` (creates the student login and profile in one transaction)
+- `POST /auth/register` `{ "email": "...", "password": "...", "name": "...", "department": "...", "age": 20 }` (creates the student login and profile with CGPA 0 in one transaction)
 - `POST /auth/login` `{ "email": "...", "password": "..." }`
 - `GET /auth/me` (Bearer token)
 - `GET /students?page=1&limit=8&search=...&cgpa_min=...`

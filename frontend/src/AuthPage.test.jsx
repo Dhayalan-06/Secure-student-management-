@@ -15,7 +15,7 @@ describe('AuthPage component', () => {
     setEmail: jest.fn(),
     password: '',
     setPassword: jest.fn(),
-    registrationProfile: { name: '', department: '', age: '', cgpa: '' },
+    registrationProfile: { name: '', department: '', age: '' },
     setRegistrationProfile: jest.fn(),
     rememberMe: false,
     setRememberMe: jest.fn(),
@@ -106,9 +106,15 @@ describe('AuthPage component', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Create an account' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('John Doe')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Computer Science')).toBeInTheDocument();
+    const department = screen.getByRole('combobox', { name: 'Department' });
+    expect(department).toBeRequired();
+    expect(department).toHaveValue('');
+    expect([...department.options].map((option) => option.value)).toEqual(['', 'CSE', 'IT', 'CIVIL', 'EEE', 'ECE', 'MECH']);
+    fireEvent.change(department, { target: { value: 'CSE' } });
+    expect(defaultProps.setRegistrationProfile).toHaveBeenCalledWith(expect.any(Function));
+    expect(defaultProps.setRegistrationProfile.mock.calls.at(-1)[0]({ department: '' })).toEqual({ department: 'CSE' });
     expect(screen.getByPlaceholderText('20')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('8.50')).toBeInTheDocument();
+    expect(screen.queryByLabelText('CGPA')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Account' })).toBeInTheDocument();
   });
 });

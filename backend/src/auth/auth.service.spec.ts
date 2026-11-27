@@ -47,7 +47,6 @@ describe('AuthService.register transaction', () => {
       name: 'Arun',
       department: 'Computer Science',
       age: 20,
-      cgpa: 8.5,
     });
 
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
@@ -62,6 +61,7 @@ describe('AuthService.register transaction', () => {
         name: 'Arun',
         email: 'student@example.com',
         department,
+        cgpa: 0,
         user: expect.objectContaining({ id: 12 }),
       }),
     );

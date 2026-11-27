@@ -4,6 +4,7 @@ import { api } from './services/api';
 import ResultsPanel from './ResultsPanel';
 import StudentRegister from './StudentRegister';
 import AuthPage from './AuthPage';
+import { DEPARTMENTS } from './departments';
 import RegistryShell from './RegistryShell';
 import WorkspaceHome from './WorkspaceHome';
 import FeeStudentCombobox from './FeeStudentCombobox';
@@ -14,10 +15,7 @@ const emptyRegistrationProfile = {
   name: '',
   department: '',
   age: '',
-  cgpa: '',
 };
-
-const DEPARTMENTS = ['CSE', 'IT', 'CIVIL', 'EEE', 'ECE', 'MECH'];
 
 const TUITION_RATES = {
   CSE: 85000,
@@ -309,7 +307,6 @@ export default function App() {
           name: registrationProfile.name.trim(),
           department: registrationProfile.department.trim(),
           age: Number(registrationProfile.age),
-          cgpa: Number(registrationProfile.cgpa),
         });
         navigate('/', { replace: true, viewTransition: true });
         setMessage('Registration successful. Please log in.');

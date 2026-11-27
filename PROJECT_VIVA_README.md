@@ -96,7 +96,7 @@ main.jsx
 | Form | Inputs and validation in UI | Handler/API | What to explain |
 | --- | --- | --- | --- |
 | Login | Email, password (minimum 8), remember-me; password reveal | `App.submit` → `POST /auth/login` | On success save token, set user or call `/auth/me`, clear password. Invalid credentials display an error. |
-| Registration | Name, department, age 16–100, CGPA 0–10, email, password | `App.submit` → `POST /auth/register` | Numeric strings become numbers. Public registration creates a student account and profile in one database transaction. |
+| Registration | Name, department, age 16–100, email, password | `App.submit` → `POST /auth/register` | Age becomes a number. Public registration creates a student account and profile with CGPA 0 in one database transaction. |
 | Google sign-in | Google credential from `GoogleLogin`; visible custom button | `App.submitGoogleCredential` → `POST /auth/google` | Backend verifies ID token audience and verified email; client ID is public. |
 | Student editor | Name, email, optional registration number, department, age, CGPA | `StudentRegister.save` → `POST /students` or `PATCH /students/:id` | Admin creates/deletes; admin and staff edit. Staff cannot change email or registration number. Cancel discards the draft. |
 | Student search | Search text and previous/next page | Effect → `GET /students?page=&limit=12&search=` | Server paginates; query/page/revision identify the current response. Abort cancels outdated requests. |
