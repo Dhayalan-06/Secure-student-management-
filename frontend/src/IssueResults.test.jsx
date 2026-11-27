@@ -18,6 +18,22 @@ beforeEach(() => {
   });
 });
 
+test('requests the selected page and returns to page one when the row limit changes', async () => {
+  const original = api.get.getMockImplementation();
+  api.get.mockImplementation((url, options) => url === '/students'
+    ? Promise.resolve({ data: { data: [student], totalPages: 3 } }) : original(url, options));
+  render(<IssueResults />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Page 3' }));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/students',
+    expect.objectContaining({ params: expect.objectContaining({ page: 3, limit: 12 }) })));
+  const size = screen.getByRole('textbox', { name: 'Rows per page' });
+  fireEvent.change(size, { target: { value: '25' } });
+  fireEvent.blur(size);
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/students',
+    expect.objectContaining({ params: expect.objectContaining({ page: 1, limit: 25 }) })));
+  expect(await screen.findByRole('button', { name: 'Previous page' })).toBeDisabled();
+});
+
 test('loads the publication list when the API requires one numeric semester per request', async () => {
   const original = api.get.getMockImplementation();
   const terms = [];

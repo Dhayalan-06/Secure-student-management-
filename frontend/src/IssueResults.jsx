@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import ResultsPanel from './ResultsPanel';
+import { DEFAULT_PAGE_SIZE, PageNavigation, PageSizeControl } from './TablePagination';
 import { api } from './services/api';
 import { conductFor, gradeFor } from './resultGrades';
 
@@ -34,6 +35,7 @@ export default function IssueResults({ initialEdit = null }) {
   const [departments, setDepartments] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
   const [selected, setSelected] = useState(initialEdit?.student ?? null);
   const [viewing, setViewing] = useState(null);
@@ -57,7 +59,7 @@ export default function IssueResults({ initialEdit = null }) {
     const controller = new AbortController();
     setLoading(true); setError('');
     Promise.all([
-      api.get('/students', { params: { page, limit: 12, search: search.trim() || undefined }, signal: controller.signal }),
+      api.get('/students', { params: { page, limit: pageSize, search: search.trim() || undefined }, signal: controller.signal }),
       api.get('/results/departments', { signal: controller.signal }),
     ]).then(async ([studentsResponse, departmentsResponse]) => {
       const rows = studentsResponse.data.data ?? [];
@@ -66,12 +68,14 @@ export default function IssueResults({ initialEdit = null }) {
       if (controller.signal.aborted) return;
       setStudents(rows);
       setStatuses(publications);
-      setTotalPages(Math.max(1, studentsResponse.data.totalPages ?? 1));
+      const lastPage = Math.max(1, studentsResponse.data.totalPages ?? 1);
+      setTotalPages(lastPage);
+      if (page > lastPage) setPage(lastPage);
       setDepartments(departmentsResponse.data);
     }).catch((failure) => { if (!controller.signal.aborted) setError(errorText(failure)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [page, search, revision]);
+  }, [page, pageSize, search, revision]);
 
   useEffect(() => {
     setSubjects([]); setEntries({}); setSavedMarks([]); setLockedInternal([]); setStatus('Not issued yet');
@@ -212,7 +216,9 @@ export default function IssueResults({ initialEdit = null }) {
     {!selected && <div className="student-register__sheet">
       <div className="student-register__toolbar"><label className="student-register__search"><span className="sr-only">Search students for results</span>
         <input type="search" placeholder="Search students" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-      </label></div>
+      </label>
+        <PageSizeControl pageSize={pageSize} onChange={size => { setPageSize(size); setPage(1); }} />
+      </div>
       {loading && <p className="student-register__empty" role="status">Loading students…</p>}
       {!loading && !students.length && <p className="student-register__empty">No students found.</p>}
       {!loading && students.length > 0 && <div className="student-register__scroll" role="region" tabIndex={0} aria-label="Student result publications"><table>
@@ -229,8 +235,7 @@ export default function IssueResults({ initialEdit = null }) {
           }}>{issued ? 'Issued Results' : 'Issue Result'}</button></td>
         </tr>; })}</tbody>
       </table></div>}
-      {totalPages > 1 && <div className="student-register__footer"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button></div>}
+      {!loading && <PageNavigation page={page} lastPage={totalPages} setPage={setPage} label="Publish Result pagination" />}
     </div>}
     {selected && <div className="student-register__editor">
       <div className="student-register__header"><h3>{selected.name} · {selected.registrationNumber || 'Registration number unassigned'}</h3>

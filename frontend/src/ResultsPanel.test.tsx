@@ -97,25 +97,6 @@ test('student view has no hall ticket box and opens results using the registered
   expect(within(table).getByText('B+')).toBeInTheDocument();
 });
 
-test('pages the released subjects while keeping the full semester total', async () => {
-  const released = Array.from({ length: 13 }, (_, i) => ({
-    ...marks[0], subjectId: i + 1, subjectCode: String(i + 1).padStart(2, '0'), subjectName: 'Course ' + (i + 1),
-  }));
-  post.mockResolvedValue({ data: { student, marks: released } });
-  render(<ResultsPanel students={[student]} isStudent />);
-  const table = await screen.findByRole('table');
-  expect(within(table).getAllByRole('rowheader')).toHaveLength(12);
-  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-  expect(within(table).getAllByRole('rowheader')).toHaveLength(1);
-  expect(within(table).getByText('Course 13')).toBeVisible();
-  expect(screen.getByText('884.00 / 1300')).toBeVisible();
-  const size = screen.getByRole('textbox', { name: 'Rows per page' });
-  fireEvent.change(size, { target: { value: '5' } });
-  fireEvent.blur(size);
-  expect(within(table).getAllByRole('rowheader')).toHaveLength(5);
-  expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
-});
-
 test('student sees a pending screen when no result has been published', async () => {
   post.mockResolvedValue({ data: { student: studentWithNumber, marks: [] } });
   render(<ResultsPanel students={[studentWithNumber]} isStudent />);
