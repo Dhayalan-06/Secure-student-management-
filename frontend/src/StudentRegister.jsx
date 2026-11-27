@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
+import { DEPARTMENTS } from './departments';
 import './student-register.css';
 
 const DEFAULT_PAGE_SIZE = 12;
@@ -9,7 +10,7 @@ const formFields = [
   { name: 'name', label: 'Full name', type: 'text', minLength: 2, autoComplete: 'name' },
   { name: 'email', label: 'Email address', type: 'email', autoComplete: 'email' },
   { name: 'registrationNumber', label: 'Registration number (optional)', type: 'text', maxLength: 64, pattern: '[A-Za-z0-9][A-Za-z0-9\\/\\-]{0,63}', title: 'Start with a letter or digit. Use letters, digits, slashes and hyphens.' },
-  { name: 'department', label: 'Department', type: 'text', minLength: 2, maxLength: 100 },
+  { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
   { name: 'age', label: 'Age', type: 'number', min: 16, max: 100, step: 1 },
 ];
 
@@ -172,12 +173,26 @@ export default function StudentRegister({ role, onRecordsChanged }) {
         <form ref={editor} onSubmit={save} className="student-register__editor">
           <h3>{draft.id == null ? 'Add a student' : 'Edit student record'}</h3>
           <div className="student-register__fields">
-            {formFields.map(({ name, label, ...attributes }) => (
+            {formFields.map(({ name, label, type, ...attributes }) => (
               <label key={name}>
                 {label}
-                <input {...attributes} name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
-                  disabled={busy} readOnly={!admin && (name === 'email' || name === 'registrationNumber')}
-                  onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
+                {type === 'select' ? (
+                  <select name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
+                    disabled={busy}
+                    onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
+                    <option value="">Select a department</option>
+                    {attributes.options.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                    {draft[name] && !attributes.options.includes(draft[name]) && (
+                      <option key="current-value" value={draft[name]}>{draft[name]}</option>
+                    )}
+                  </select>
+                ) : (
+                  <input {...attributes} name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
+                    disabled={busy} readOnly={!admin && (name === 'email' || name === 'registrationNumber')}
+                    onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
+                )}
               </label>
             ))}
           </div>

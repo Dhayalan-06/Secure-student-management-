@@ -51,7 +51,7 @@
 .student-register__editor h3 { margin-bottom: .9rem; font-size: 1.1rem; font-weight: 650; }
 .student-register__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .85rem; margin-bottom: 1rem; }
 .student-register__fields label { min-width: 0; color: var(--muted); font-size: .78rem; font-weight: 600; }
-.student-register__fields input { display: block; width: 100%; margin-top: .3rem; padding: .6rem .7rem; border: 1px solid var(--control); border-radius: .4rem; background: var(--surface); color: var(--foreground); font-size: .93rem; font-weight: 400; }
+.student-register__fields :is(input, select) { display: block; width: 100%; margin-top: .3rem; padding: .6rem .7rem; border: 1px solid var(--control); border-radius: .4rem; background: var(--surface); color: var(--foreground); font-size: .93rem; font-weight: 400; }
 .student-register__fields input:read-only { background: var(--raised); }
 .student-register__empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
 .student-register__error, .student-register__notice { margin-bottom: 1rem; padding: .7rem .9rem; border-radius: .4rem; font-size: .875rem; }
@@ -67,7 +67,7 @@
   .student-register td::before { content: attr(data-label); flex: none; color: var(--muted); font-size: .78rem; }
   .student-register__search { width: 100%; }
   .student-register__search input { flex: 1; }
-  .student-register__fields input { font-size: 1rem; }
+  .student-register__fields :is(input, select) { font-size: 1rem; }
   .student-register__toolbar { flex-direction: column; align-items: stretch; gap: .6rem; }
   .student-register__page-size { width: 100%; justify-content: space-between; }
   .student-register__page-size input { width: auto; flex: 0 0 3rem; }
