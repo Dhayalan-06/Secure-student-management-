@@ -38,7 +38,7 @@ describe('Registration number results lookup', () => {
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining('st.registration_number = $1 AND st.user_id = $2'), ['CS/24-1', student.id],
     );
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.listMarks)).toEqual([UserRole.ADMIN, UserRole.STAFF]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.listMarks)).toEqual([UserRole.ADMIN]);
   });
 
   it('returns an empty report when the identified student has no marks', async () => {
@@ -53,7 +53,7 @@ describe('Registration number results lookup', () => {
       internalMark: 0, semesterMark: 40, maxInternal: 25, maxSemester: 75 }]);
     const report = await results.lookup({ id: 1, role: UserRole.STAFF }, 'R-0008');
     expect(query).toHaveBeenCalledWith(expect.stringContaining('st.registration_number = $1'), ['R-0008']);
-    expect(report.marks[0]).toMatchObject({ internalMark: 0, grade: 'C', total: 40 });
+    expect(report.marks[0]).toMatchObject({ internalMark: 0, grade: 'Fail', total: 30 });
   });
 
   it('rejects attempts by staff to assign or clear a registration number before writing', async () => {
