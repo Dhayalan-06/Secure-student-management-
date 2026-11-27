@@ -660,8 +660,8 @@ export default function App() {
                       </select>
                     </label>
                     {feeForm.feeType === 'Exam Fee' && (
-                      <>
-                        <label htmlFor="fee-papers" className="text-sm font-medium text-foreground">
+                      <div>
+                        <label htmlFor="fee-papers" className="block text-sm font-medium text-foreground">
                           Number of Papers
                         </label>
                         <input
@@ -678,7 +678,7 @@ export default function App() {
                           placeholder=""
                         />
                         <p className="mt-1 text-xs text-muted">₹225 per paper</p>
-                      </>
+                      </div>
                     )}
                     <label className="text-sm font-medium text-foreground">
                       Amount (₹)
