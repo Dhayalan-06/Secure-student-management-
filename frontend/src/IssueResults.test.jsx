@@ -18,6 +18,24 @@ beforeEach(() => {
   });
 });
 
+test('loads the publication list when the API requires one numeric semester per request', async () => {
+  const original = api.get.getMockImplementation();
+  const terms = [];
+  api.get.mockImplementation((url, options) => {
+    if (url !== '/results/statuses') return original(url, options);
+    const semester = options.params.semester;
+    if (semester == null) return Promise.reject({
+      response: { status: 400, data: { message: 'Validation failed (numeric string is expected)' } },
+    });
+    terms.push(semester);
+    return Promise.resolve({ data: semester === 8 ? [{ studentId: student.id, published: true }] : [] });
+  });
+  render(<IssueResults />);
+  expect(await screen.findByRole('button', { name: 'Issued Results' })).toBeVisible();
+  expect(terms).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
 test('opens previously issued results from the list and selects the released semester for editing', async () => {
   const original = api.get.getMockImplementation();
   api.get.mockImplementation((url, options) => url === '/results/statuses'

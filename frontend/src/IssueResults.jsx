@@ -10,6 +10,25 @@ const errorText = (error) => {
 };
 const score = (internal, external) => Number(internal) + Number(external) * 0.75;
 
+async function loadPublicationStatuses(studentIds, signal) {
+  if (!studentIds.length) return [];
+  const params = { studentIds: studentIds.join(',') };
+  try {
+    const { data } = await api.get('/results/statuses', { params, signal });
+    return data;
+  } catch (error) {
+    // Older servers require a numeric semester and return every student's status for that term.
+    if (signal.aborted || error.response?.status !== 400 ||
+        error.response.data?.message !== 'Validation failed (numeric string is expected)') throw error;
+  }
+  const visibleStudents = new Set(studentIds);
+  const terms = await Promise.all(semesters.map(async semester => {
+    const { data } = await api.get('/results/statuses', { params: { ...params, semester }, signal });
+    return data.filter(row => visibleStudents.has(row.studentId)).map(row => ({ ...row, semester }));
+  }));
+  return terms.flat();
+}
+
 export default function IssueResults({ initialEdit = null }) {
   const [students, setStudents] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -43,12 +62,10 @@ export default function IssueResults({ initialEdit = null }) {
     ]).then(async ([studentsResponse, departmentsResponse]) => {
       const rows = studentsResponse.data.data ?? [];
       const ids = rows.map(student => student.id);
-      const publications = ids.length ? await api.get('/results/statuses', {
-        params: { studentIds: ids.join(',') }, signal: controller.signal,
-      }) : { data: [] };
+      const publications = await loadPublicationStatuses(ids, controller.signal);
       if (controller.signal.aborted) return;
       setStudents(rows);
-      setStatuses(publications.data);
+      setStatuses(publications);
       setTotalPages(Math.max(1, studentsResponse.data.totalPages ?? 1));
       setDepartments(departmentsResponse.data);
     }).catch((failure) => { if (!controller.signal.aborted) setError(errorText(failure)); })
