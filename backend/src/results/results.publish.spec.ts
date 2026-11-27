@@ -31,6 +31,26 @@ describe('Result publication', () => {
     expect(query.mock.calls[1][1]).toEqual(['A-1', 7]);
   });
 
+  it('replaces an imported semester only when its new marks are released', async () => {
+    const legacy = [1, 2].map(semester => ({ studentId: 3, semester, markId: semester, score: 70 }));
+    const modern = [1, 2].map(semester => ({ studentId: 3, subjectId: semester, semester,
+      published: semester === 1, internalMark: 39, semesterMark: 78 }));
+    query.mockResolvedValueOnce(modern).mockResolvedValueOnce(legacy);
+    const report = await service.lookup({ id: 7, role: UserRole.STUDENT }, 'A-1');
+    expect(report.marks).toMatchObject([{ semester: 1, total: 97.5 }, { semester: 2, imported: true, score: 70 }]);
+  });
+
+  it('includes imported releases and drafts in the status for the listed students', async () => {
+    query.mockResolvedValueOnce([{ studentId: 3, semester: 1, published: false },
+      { studentId: 3, semester: 2, published: false }])
+      .mockResolvedValueOnce([{ studentId: 3, semester: 1, published: true, imported: true }]);
+    expect(await service.statuses(undefined, [3])).toEqual([
+      { studentId: 3, semester: 1, published: true, imported: true },
+      { studentId: 3, semester: 2, published: false },
+    ]);
+    expect(query.mock.calls.map(call => call[1])).toEqual([[null, [3]], [null, [3]]]);
+  });
+
   it('restricts mark changes and publication endpoints to admin', async () => {
     await expect(service.saveMark({ role: UserRole.STAFF }, {} as any)).rejects.toThrow(ForbiddenException);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.publish)).toEqual([UserRole.ADMIN]);

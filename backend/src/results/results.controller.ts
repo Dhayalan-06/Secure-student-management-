@@ -80,8 +80,10 @@ export class ResultsController {
 
   @Get('statuses')
   @Roles(UserRole.ADMIN)
-  statuses(@Query('semester', ParseIntPipe) semester: number) {
-    return this.results.statuses(semester);
+  statuses(@Query('semester') semester?: string, @Query('studentIds') studentIds?: string) {
+    const ids = studentIds?.split(',').map(value => this.optionalPositiveInt(value));
+    if (ids && ids.length > 100) throw new BadRequestException('Select at most 100 students');
+    return this.results.statuses(this.optionalPositiveInt(semester), ids);
   }
 
   @Post('marks')

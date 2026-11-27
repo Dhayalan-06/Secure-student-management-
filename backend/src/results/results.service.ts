@@ -42,13 +42,13 @@ export class ResultsService {
     const params = isStudent ? [registrationNumber, user.id] : [registrationNumber];
     const studentFilter = `st.registration_number = $1 ${isStudent ? 'AND st.user_id = $2' : ''}`;
     const importedRows = () => this.dataSource.query(
-      `SELECT st.id AS "studentId", st.name AS "studentName", true AS imported,
+      `SELECT st.id AS "studentId", st.name AS "studentName", st.department_id AS "departmentId", true AS imported,
               sm.id AS "markId", sm.sem_no AS semester, sm.course_code AS "subjectCode",
               sm.course_name AS "subjectName", sm.marks AS score, sm.imported_internal_mark AS "internalMark"
        FROM students st LEFT JOIN student_marks sm ON sm.reg_no = st.registration_number
        WHERE ${studentFilter} ORDER BY sm.sem_no, sm.course_code, sm.id`, params);
-    let rows = await this.dataSource.query(
-      `SELECT ${MARK_COLUMNS}
+    const rows = await this.dataSource.query(
+      `SELECT ${MARK_COLUMNS}, st.department_id AS "departmentId"
        FROM students st
        LEFT JOIN semester_marks sm ON sm.student_id = st.id
        LEFT JOIN subjects sub ON sub.id = sm.subject_id
@@ -61,25 +61,22 @@ export class ResultsService {
       return importedRows();
     });
     if (!rows.length) throw new NotFoundException('No matching student record was found.');
-    if (!rows[0].imported && !rows.some(row => row.subjectId != null && (!isStudent || row.published))) {
-      const legacy = await importedRows().catch((error) => {
-        if (error.code === '42P01') return [];
-        throw error;
-      });
-      if (legacy.some(row => row.markId != null)) rows = legacy;
-    }
-    const student = { id: rows[0].studentId, name: rows[0].studentName, registrationNumber };
-    if (rows[0].imported) {
-      return { student, format: 'imported', marks: rows.filter(row => row.markId != null)
-        .map(({ markId, semester, subjectCode, subjectName, score, internalMark }) =>
-          ({ markId, semester, subjectCode, subjectName, score, internalMark })) };
-    }
-    // Students only ever see published marks; draft results stay invisible.
-    const visibleRows = isStudent
-      ? rows.filter(row => row.subjectId != null && row.published)
-      : rows.filter(row => row.subjectId != null);
-    const marks = visibleRows.map(row => this.withGrade(row));
-    return { student, marks };
+    const student = {
+      id: rows[0].studentId, name: rows[0].studentName,
+      departmentId: rows[0].departmentId, registrationNumber,
+    };
+    const modern = rows.filter(row => row.subjectId != null && (!isStudent || row.published));
+    const releasedTerms = new Set(modern.filter(row => row.published).map(row => Number(row.semester)));
+    const historical = rows[0].imported ? rows : await importedRows().catch(error => {
+      if (['42P01', '42703'].includes(error.code)) return [];
+      throw error;
+    });
+    // A newly published semester replaces that semester's imported sheet only.
+    const imported = historical.filter(row => row.markId != null && !releasedTerms.has(Number(row.semester)))
+      .map(({ markId, semester, subjectCode, subjectName, score, internalMark }) =>
+        ({ markId, semester, subjectCode, subjectName, score, internalMark, imported: true }));
+    const marks = [...modern.map(row => this.withGrade(row)), ...imported];
+    return { student, ...(imported.length && !modern.length ? { format: 'imported' } : {}), marks };
   }
 
   async updateImported(id: number, dto: UpdateImportedMarkDto) {
@@ -215,24 +212,26 @@ export class ResultsService {
     return rows.map((row) => this.withGrade(row));
   }
 
-  async statuses(semester: number) {
-    if (semester < 1 || semester > 8) throw new BadRequestException('Semester must be between 1 and 8');
+  async statuses(semester?: number, studentIds?: number[]) {
+    if (semester !== undefined && (semester < 1 || semester > 8)) {
+      throw new BadRequestException('Semester must be between 1 and 8');
+    }
+    const params = [semester ?? null, studentIds ?? null];
     const current = await this.dataSource.query(
-      `SELECT sm.student_id AS "studentId", BOOL_AND(sm.published) AS published
+      `SELECT sm.student_id AS "studentId", sub.semester, BOOL_OR(sm.published) AS published
        FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
-       WHERE sub.semester = $1 GROUP BY sm.student_id`, [semester],
-    );
+       WHERE ($1::int IS NULL OR sub.semester = $1) AND ($2::int[] IS NULL OR sm.student_id = ANY($2))
+       GROUP BY sm.student_id, sub.semester`, params,
+    ).catch(error => { if (error.code === '42P01') return []; throw error; });
     const legacy = await this.dataSource.query(
-      `SELECT st.id AS "studentId", TRUE AS published FROM students st
+      `SELECT st.id AS "studentId", sm.sem_no AS semester, TRUE AS published, TRUE AS imported FROM students st
        JOIN student_marks sm ON sm.reg_no = st.registration_number
-       WHERE sm.sem_no = $1 GROUP BY st.id`, [semester],
-    ).catch((error) => {
-      if (error.code === '42P01') return [];
-      throw error;
-    });
-    const byStudent = new Map(legacy.map((row: any) => [row.studentId, row]));
-    for (const row of current) byStudent.set(row.studentId, row);
-    return [...byStudent.values()];
+       WHERE ($1::int IS NULL OR sm.sem_no = $1) AND ($2::int[] IS NULL OR st.id = ANY($2))
+       GROUP BY st.id, sm.sem_no`, params,
+    ).catch(error => { if (error.code === '42P01') return []; throw error; });
+    const byTerm = new Map<string, { studentId: number; semester: number; published: boolean }>();
+    for (const row of [...current, ...legacy]) byTerm.set(`${row.studentId}:${row.semester}`, row);
+    return [...byTerm.values()];
   }
 
   async saveMark(user: any, dto: SaveMarkDto) {
