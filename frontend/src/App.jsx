@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from './services/api';
 import ResultsPanel from './ResultsPanel';
+import IssueResults from './IssueResults';
 import StudentRegister from './StudentRegister';
 import AuthPage from './AuthPage';
 import { DEPARTMENTS } from './departments';
@@ -91,6 +92,10 @@ const workspacePages = [
       </svg>
     ),
   },
+  {
+    id: 'issue-results', path: '/issue-results', label: 'Issue Results',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
+  },
 ];
 
 const FEE_PAGE_SIZE = 12;
@@ -136,13 +141,12 @@ export default function App() {
   const role = String(user?.role || '').toUpperCase();
   const isAdmin = role === 'ADMIN';
   const isStudent = role === 'STUDENT';
-  const canEdit = isAdmin || role === 'STAFF';
   const canViewFees = isAdmin || role === 'STUDENT';
   const allowedPages = workspacePages.filter((page) =>
-    page.id !== 'fees' || canViewFees
+    (page.id !== 'fees' || canViewFees) && (page.id !== 'issue-results' || isAdmin)
   ).filter((page) => !(isStudent && page.id === 'home'));
   const workspacePage = workspacePages.find((page) =>
-    page.path === path && (page.id !== 'fees' || canViewFees) && !(isStudent && page.id === 'home'),
+    page.path === path && (page.id !== 'fees' || canViewFees) && (page.id !== 'issue-results' || isAdmin) && !(isStudent && page.id === 'home'),
   ) ?? allowedPages[0];
   const pageId = user ? workspacePage.id : mode;
   const visiblePage = checkingSession ? null : pageId;
@@ -219,7 +223,10 @@ export default function App() {
     if (user && isStudent && path === '/home') {
       navigate('/students', { replace: true });
     }
-  }, [user, path, canViewFees, navigate, isStudent]);
+    if (user && path === '/issue-results' && !isAdmin) {
+      navigate('/students', { replace: true });
+    }
+  }, [user, path, canViewFees, navigate, isStudent, isAdmin]);
 
   useEffect(() => {
     if (!user) return;
@@ -878,9 +885,10 @@ export default function App() {
 
         {workspacePage.id === 'results' && (
           <section aria-labelledby="results-heading">
-            <ResultsPanel students={students} canEdit={canEdit} isAdmin={isAdmin} isStudent={role === 'STUDENT'} />
+            <ResultsPanel students={students} canEdit={isAdmin} isAdmin={isAdmin} isStudent={role === 'STUDENT'} />
           </section>
         )}
+        {workspacePage.id === 'issue-results' && isAdmin && <IssueResults />}
     </RegistryShell>
   );
 }

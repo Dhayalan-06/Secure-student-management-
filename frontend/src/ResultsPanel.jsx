@@ -1,20 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
+import { gradeFor, conductFor } from './resultGrades';
 
 const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
 
 function errorMessage(error, fallback) {
   const message = error?.response?.data?.message;
   return Array.isArray(message) ? message.join(' ') : message || fallback;
-}
-
-function gradeFor(percentage) {
-  if (percentage >= 90) return 'O';
-  if (percentage >= 80) return 'A+';
-  if (percentage >= 70) return 'A';
-  if (percentage >= 60) return 'B+';
-  if (percentage >= 50) return 'B';
-  return percentage >= 40 ? 'C' : 'Fail';
 }
 
 /**
@@ -96,13 +88,17 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
   }, [record]);
 
   if (record) {
+    if (isStudent && record.marks.length === 0) return <ResultsPending />;
     if (record.format === 'imported') {
       return <ImportedMarksheet record={record} isAdmin={isAdmin} onClose={isStudent ? null : () => {
         returnFocus.current = true;
         setRecord(null);
       }} />;
     }
-    return <Marksheet record={record} canEdit={canEdit} close={() => {
+    // A student whose lookup succeeded but has no published marks sees an
+    // animated "results not issued yet" placeholder instead of an empty marksheet.
+    if (record && record.marks.length === 0 && isStudent) return <ResultsPending />;
+    return <Marksheet record={record} canEdit={canEdit} close={isStudent ? null : () => {
       returnFocus.current = true;
       autoStarted.current = false;
       setRecord(null);
@@ -168,6 +164,14 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
   );
 }
 
+function ResultsPending() {
+  return <div className="exam-portal exam-not-issued" role="status" aria-live="polite">
+    <h2 id="results-heading">Results not issued yet</h2>
+    <p>Your semester results will appear here after the administration publishes them.</p>
+    <span className="dots" role="status" aria-label="Loading"><span /><span /><span /></span>
+  </div>;
+}
+
 function ImportedMarksheet({ record, isAdmin, onClose }) {
   const [marks, setMarks] = useState(record.marks);
   const [editor, setEditor] = useState(null);
@@ -198,7 +202,8 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
   const scoreOf = row => {
     if (row.score == null || String(row.score).trim() === '') return null;
     const value = Number(row.score);
-    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+    if (!Number.isFinite(value) || value < 0 || value > 100) return null;
+    return row.internalMark == null ? value : Number(row.internalMark) + value * 0.6;
   };
   const scores = rows.map(scoreOf).filter(value => value !== null);
   const total = scores.reduce((sum, value) => sum + value, 0);
@@ -209,9 +214,14 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
       {onClose && <button className="exam-secondary" type="button" onClick={onClose}>Look up another student</button>}
     </header>
     <dl className="exam-totals">
-      <div><dt>Published marks</dt><dd>{total} / {scores.length * 100}</dd></div>
+      <div><dt>Weighted marks</dt><dd>{total.toFixed(2)} / {scores.length * 100}</dd></div>
       <div><dt>Percentage</dt><dd>{percentage === null ? '—' : percentage.toFixed(2) + '%'}</dd></div>
+      <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
       <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
+      <div><dt>Conduct</dt><dd className={percentage === null ? 'exam-conduct-badge default' :
+          percentage < 40 ? 'exam-conduct-badge fail' : percentage >= 90 ? 'exam-conduct-badge distinction' : 'exam-conduct-badge default'}>
+          {percentage === null ? '—' : (percentage >= 90 ? 'Passed With Distinction' : percentage >= 80 ? 'Excellent' :
+            percentage >= 70 ? 'Great' : percentage >= 60 ? 'Good' : percentage >= 40 ? 'Satisfactory' : 'FAIL')}</dd></div>
     </dl>
     <section className="exam-register" aria-label="Semester marks">
       {terms.length ? <>
@@ -221,20 +231,20 @@ function ImportedMarksheet({ record, isAdmin, onClose }) {
         {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
           <h3>Edit marks · {editor.subjectName}</h3>
           <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
-          <label>Internal marks (out of 100)<input name="internal" type="number" min="0" max="100" defaultValue={editor.internalMark ?? ''} /></label>
+          <label>Internal marks (out of 40)<input name="internal" type="number" min="0" max="40" defaultValue={editor.internalMark ?? ''} /></label>
           <div className="exam-editor-actions"><button className="exam-primary" disabled={busy}>Save marks</button>
             <button type="button" className="exam-secondary" disabled={busy} onClick={() => { setEditor(null); setError(''); }}>Cancel</button></div>
         </form>}
         {error && <p role="alert" className="exam-error">{error}</p>}
         <div className="exam-table-scroll"><table>
-          <thead><tr><th>Subject</th><th>Marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
+          <thead><tr><th>Subject</th><th>Weighted marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
           <tbody>{rows.map(row => {
             const score = scoreOf(row);
             const grade = score === null ? null : gradeFor(score);
             return <tr key={row.markId}>
               <th scope="row"><span>{row.subjectCode}</span>{row.subjectName}</th>
-              <td>{score === null ? row.score ?? '—' : score + ' / 100'}</td>
-              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / 100'}</td>}
+              <td>{score === null ? row.score ?? '—' : score.toFixed(2) + ' / 100'}</td>
+              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / 40'}</td>}
               <td><span className={'exam-grade ' + (grade === null ? 'pending' : grade === 'Fail' ? 'failed' : '')}>{grade ?? '—'}</span></td>
               {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} onClick={() => { setEditor(row); setError(''); }}>Edit</button></td>}
             </tr>;
@@ -286,8 +296,8 @@ function Marksheet({ record, canEdit, close }) {
     });
   }
   const total = termMarks.reduce((sum, row) => sum + Number(row.total), 0);
-  const max = termMarks.reduce((sum, row) => sum + Number(row.maxInternal) + Number(row.maxSemester), 0);
-  const percentage = max ? total / max * 100 : null;
+  const max = termMarks.length * 100;
+  const percentage = max ? total / termMarks.length : null;
 
   function changeEditor(value) {
     setEditor(value);
@@ -307,7 +317,7 @@ function Marksheet({ record, canEdit, close }) {
       if (editor === 'subject') {
         const { data: subject } = await api.post('/results/subjects', {
           name: form.name.trim(), code: form.code.trim().toUpperCase(), semester,
-          maxInternal: Number(form.maxInternal), maxSemester: Number(form.maxSemester),
+          maxInternal: 40, maxSemester: 80,
         });
         setSubjects(current => [...current.filter(item => item.id !== subject.id), subject]);
         setEditor(null);
@@ -343,13 +353,18 @@ function Marksheet({ record, canEdit, close }) {
           <h2 id="results-heading" ref={heading} tabIndex={-1}>Semester results</h2>
           <p>{record.student.name} <span aria-hidden="true">·</span> {record.student.registrationNumber}</p>
         </div>
-        <button className="exam-secondary" type="button" disabled={saving} onClick={close}>Close marksheet</button>
+        {close && <button className="exam-secondary" type="button" disabled={saving} onClick={close}>Close marksheet</button>}
       </header>
 
       <dl className="exam-totals">
         <div><dt>Published marks</dt><dd>{max ? <>{total}<small> / {max}</small></> : '—'}</dd></div>
         <div><dt>Percentage</dt><dd>{percentage === null ? '—' : percentage.toFixed(2) + '%'}</dd></div>
+        <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
         <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
+        <div><dt>Conduct</dt><dd className={percentage === null ? 'exam-conduct-badge default' :
+          percentage < 40 ? 'exam-conduct-badge fail' : percentage >= 90 ? 'exam-conduct-badge distinction' : 'exam-conduct-badge default'}>
+          {percentage === null ? '—' : (percentage >= 90 ? 'Passed With Distinction' : percentage >= 80 ? 'Excellent' :
+            percentage >= 70 ? 'Great' : percentage >= 60 ? 'Good' : percentage >= 40 ? 'Satisfactory' : 'FAIL')}</dd></div>
       </dl>
 
       <section className="exam-register" aria-label="Semester marks">
@@ -369,8 +384,7 @@ function Marksheet({ record, canEdit, close }) {
               <>
                 <label>Subject name<input name="name" minLength={2} maxLength={120} required /></label>
                 <label>Subject code<input name="code" minLength={2} maxLength={30} pattern="[A-Za-z0-9._\-]+" required /></label>
-                <label>Internal maximum<input name="maxInternal" type="number" min="1" max="32767" defaultValue="20" required /></label>
-                <label>Exam maximum<input name="maxSemester" type="number" min="1" max="32767" defaultValue="80" required /></label>
+                <p>Marks are out of 40 internal and 80 exam.</p>
               </>
             ) : (
               <>
@@ -394,14 +408,14 @@ function Marksheet({ record, canEdit, close }) {
           <div className="exam-table-scroll" tabIndex={0} role="region" aria-label="Subject marks table">
             <table>
               <caption className="sr-only">Semester {semester} marks for {record.student.name}</caption>
-              <thead><tr><th scope="col">Subject</th><th scope="col">Internal</th><th scope="col">Exam</th><th scope="col">Total</th><th scope="col">Grade</th>{canEdit && <th scope="col">Action</th>}</tr></thead>
+              <thead><tr><th scope="col">Subject</th><th scope="col">Internal</th><th scope="col">Exam</th><th scope="col">Weighted total</th><th scope="col">Grade</th>{canEdit && <th scope="col">Action</th>}</tr></thead>
               <tbody>{courses.map(course => {
                 const mark = bySubject.get(course.id);
                 return <tr key={course.id}>
                   <th scope="row"><span>{course.code}</span>{course.name}</th>
                   <td>{mark ? mark.internalMark + ' / ' + course.maxInternal : '—'}</td>
                   <td>{mark ? mark.semesterMark + ' / ' + course.maxSemester : '—'}</td>
-                  <td>{mark ? mark.total + ' / ' + (Number(course.maxInternal) + Number(course.maxSemester)) : '—'}</td>
+                  <td>{mark ? mark.total + ' / 100' : '—'}</td>
                   <td><span className={'exam-grade ' + (!mark ? 'pending' : mark.grade === 'Fail' ? 'failed' : '')}>{mark?.grade ?? 'Pending'}</span></td>
                   {canEdit && <td><button className="exam-edit" type="button" disabled={saving} aria-label={'Edit marks for ' + course.name} onClick={() => changeEditor(course)}>Edit</button></td>}
                 </tr>;

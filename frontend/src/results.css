@@ -52,7 +52,17 @@
 .exam-library { min-height: 21rem; background: #2a394c url('/login-features/library.jpg') center / cover; }
 .exam-record-head, .exam-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .exam-record-head { margin-bottom: 1.4rem; }
-.exam-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1.2rem; }
+.exam-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 1.2rem; }
+.exam-conduct-distinction { color: #16803d; font-weight: 800 !important; }
+.exam-conduct-fail { color: #c62035; font-size: clamp(1.5rem, 3vw, 2.3rem) !important; font-weight: 800 !important; }
+.exam-pending { min-height: 18rem; display: grid; place-content: center; justify-items: center; gap: .8rem; text-align: center; background: var(--surface); border: 1px solid var(--divider); border-radius: .8rem; padding: 2rem; }
+.exam-pending p { color: var(--muted); }
+.exam-pending-dots { display: flex; gap: .4rem; margin-top: .5rem; }
+.exam-pending-dots i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--link); animation: result-dot 1.2s ease-in-out infinite; }
+.exam-pending-dots i:nth-child(2) { animation-delay: .2s; }
+.exam-pending-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes result-dot { 50% { transform: translateY(-.35rem); opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .exam-pending-dots i { animation: none; } }
 .exam-totals > div { padding: clamp(.75rem, 2vw, 1.4rem); }
 .exam-totals > div + div { border-left: 1px solid var(--divider); }
 .exam-totals dt { font-size: .78rem; color: var(--muted); }
@@ -71,6 +81,19 @@
 .exam-grade.failed, .exam-error { background: var(--danger-surface); color: var(--danger-text); }
 .exam-edit, .exam-error button { color: var(--link); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .exam-empty { padding: 2rem 1.15rem; color: var(--muted); border-top: 1px solid var(--divider); }
+.exam-not-issued { text-align: center; padding: 3rem 1.5rem; color: var(--muted); }
+.exam-not-issued p { font-size: 1.15rem; margin-bottom: .5rem; }
+.exam-not-issued .dots { display: inline-flex; gap: .3rem; align-items: center; font-size: 1.5rem; color: var(--foreground); }
+.exam-not-issued .dots::after { content: ''; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; display: inline-block; animation: dotsMove 1.4s infinite ease-in-out both; }
+.exam-not-issued .dots span { width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; display: inline-block; animation: dotsMove 1.4s infinite ease-in-out both; }
+.exam-not-issued .dots span:nth-child(1) { animation-delay: 0s; }
+.exam-not-issued .dots span:nth-child(2) { animation-delay: .2s; }
+.exam-not-issued .dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes dotsMove { 0%, 80%, 100% { transform: scale(0); opacity: .5; } 40% { transform: scale(1); opacity: 1; } }
+.exam-conduct-badge { display: inline-flex; align-items: center; gap: .4rem; padding: .13rem .6rem; border-radius: 5px; font-weight: 650; font-size: .9rem; }
+.exam-conduct-badge.distinction { background: var(--success-surface); color: var(--success-text); }
+.exam-conduct-badge.fail { background: var(--danger-surface); color: var(--danger-text); }
+.exam-conduct-badge.default { background: var(--raised); color: var(--muted); }
 .exam-error, .exam-notice { margin: .65rem 0; padding: .7rem .85rem; border-radius: 6px; font-size: .85rem; }
 .exam-notice { background: var(--success-surface); color: var(--success-text); }
 .exam-register > .exam-error, .exam-register > .exam-notice { margin-inline: 1rem; }
@@ -79,6 +102,9 @@
 .exam-editor input { display: block; width: 100%; margin-top: .3rem; }
 .exam-editor-actions { display: flex; gap: .6rem; }
 @media (max-width: 760px) {
+  .exam-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exam-totals > div:nth-child(3) { border-left: 0; border-top: 1px solid var(--divider); }
+  .exam-totals > div:nth-child(4) { border-top: 1px solid var(--divider); }
   .exam-access { display: flex; flex-direction: column-reverse; }
   .exam-access-form { width: 100%; }
   .exam-library { min-height: 8rem; background-position: center 43%; }

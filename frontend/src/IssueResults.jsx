@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react';
+import { api } from './services/api';
+import { conductFor, gradeFor } from './resultGrades';
+
+const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
+const errorText = (error) => {
+  const message = error?.response?.data?.message;
+  return Array.isArray(message) ? message.join(' ') : message || 'Request failed. Please try again.';
+};
+const score = (internal, external) => Number(internal) + Number(external) * 0.75;
+
+export default function IssueResults() {
+  const [students, setStudents] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [selected, setSelected] = useState(null);
+  const [semester, setSemester] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [subjects, setSubjects] = useState([]);
+  const [entries, setEntries] = useState({});
+  const [savedMarks, setSavedMarks] = useState([]);
+  const [lockedInternal, setLockedInternal] = useState([]);
+  const [status, setStatus] = useState('Not issued yet');
+  const [loading, setLoading] = useState(true);
+  const [loadingMarks, setLoadingMarks] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [addingSubject, setAddingSubject] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError('');
+    Promise.all([
+      api.get('/students', { params: { page, limit: 12, search: search.trim() || undefined }, signal: controller.signal }),
+      api.get('/results/departments', { signal: controller.signal }),
+    ]).then(([studentsResponse, departmentsResponse]) => {
+      if (controller.signal.aborted) return;
+      setStudents(studentsResponse.data.data ?? []);
+      setTotalPages(Math.max(1, studentsResponse.data.totalPages ?? 1));
+      setDepartments(departmentsResponse.data);
+    }).catch((failure) => { if (!controller.signal.aborted) setError(errorText(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [page, search, revision]);
+
+  useEffect(() => {
+    setSubjects([]); setEntries({}); setSavedMarks([]); setLockedInternal([]); setStatus('Not issued yet');
+    if (!selected || !semester || !departmentId) return;
+    const controller = new AbortController();
+    setLoadingMarks(true); setError('');
+    Promise.all([
+      api.get('/results/subjects', { params: { semester, departmentId }, signal: controller.signal }),
+      api.get('/results/marks', { params: { studentId: selected.id, semester }, signal: controller.signal }),
+      api.get('/results/imported-internal', { params: { studentId: selected.id, semester }, signal: controller.signal }),
+      api.get('/results/statuses', { params: { semester }, signal: controller.signal }),
+    ]).then(([catalog, marks, imported, statuses]) => {
+      if (controller.signal.aborted) return;
+      const saved = marks.data.filter((mark) => Number(mark.departmentId) === Number(departmentId) ||
+        catalog.data.some((subject) => subject.id === mark.subjectId));
+      const savedById = new Map(saved.map((mark) => [mark.subjectId, mark]));
+      const importedById = new Map(imported.data.map((mark) => [mark.subjectId, mark]));
+      setLockedInternal(imported.data.map((mark) => mark.subjectId));
+      setSubjects(catalog.data);
+      setSavedMarks(saved);
+      setEntries(Object.fromEntries(catalog.data.map((subject) => [subject.id, {
+        internal: savedById.has(subject.id) ? String(savedById.get(subject.id).internalMark)
+          : importedById.has(subject.id) ? String(importedById.get(subject.id).internalMark) : '',
+        external: savedById.has(subject.id) ? String(savedById.get(subject.id).semesterMark) : '',
+      }])));
+      const result = statuses.data.find((item) => item.studentId === selected.id);
+      setStatus(result ? result.published ? 'Published' : 'Draft' : 'Not issued yet');
+    }).catch((failure) => { if (!controller.signal.aborted) setError(errorText(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingMarks(false); });
+    return () => controller.abort();
+  }, [selected, semester, departmentId, revision]);
+
+  const valid = subjects.length > 0 && subjects.every((subject) => {
+    const row = entries[subject.id];
+    return row && row.internal !== '' && row.external !== '' &&
+      Number.isInteger(Number(row.internal)) && Number.isInteger(Number(row.external)) &&
+      Number(row.internal) >= 0 && Number(row.internal) <= 40 &&
+      Number(row.external) >= 0 && Number(row.external) <= 80;
+  });
+  const changed = subjects.some((subject) => {
+    const row = entries[subject.id];
+    const saved = savedMarks.find((mark) => mark.subjectId === subject.id);
+    return row && (row.internal !== '' || row.external !== '') &&
+      (!saved || Number(row.internal) !== saved.internalMark || Number(row.external) !== saved.semesterMark);
+  });
+  const total = valid ? subjects.reduce((sum, subject) => sum + score(entries[subject.id].internal, entries[subject.id].external), 0) : null;
+  const percentage = total === null ? null : total / subjects.length;
+
+  function openStudent(student) {
+    setSelected(student); setSemester(''); setError(''); setNotice('');
+    setDepartmentId(String(departments.find((item) => item.name === student.department)?.id ?? ''));
+  }
+
+  function editMark(subjectId, field, value) {
+    const maximum = field === 'internal' ? 40 : 80;
+    const bounded = value === '' || !Number.isFinite(Number(value)) ? ''
+      : String(Math.min(maximum, Math.max(0, Number(value))));
+    setEntries((current) => ({ ...current, [subjectId]: { ...current[subjectId], [field]: bounded } }));
+    setNotice('');
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (!valid || !selected) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const saved = [];
+      for (const subject of subjects) {
+        const row = entries[subject.id];
+        const response = await api.post('/results/marks', {
+          studentId: selected.id, subjectId: subject.id,
+          internalMark: Number(row.internal), semesterMark: Number(row.external),
+        });
+        saved.push(response.data);
+      }
+      setSavedMarks(saved);
+      setStatus('Draft');
+      setNotice('All subject marks saved as draft. Publish when ready.');
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
+  async function publish() {
+    if (!selected || !semester || changed || savedMarks.length !== subjects.length) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api.post('/results/publish', { studentId: selected.id, semester: Number(semester) });
+      setStatus('Published');
+      setNotice('Result published. The student can see it in Semester Results.');
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
+  async function addSubject(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data } = await api.post('/results/department-subjects', {
+        departmentId: Number(departmentId), semester: Number(semester),
+        name: String(form.get('name')).trim(), code: String(form.get('code')).trim(),
+      });
+      setSubjects((current) => [...current, data]);
+      setEntries((current) => ({ ...current, [data.id]: { internal: '', external: '' } }));
+      setAddingSubject(false);
+      setNotice('Subject added to this department and semester.');
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="student-register" aria-labelledby="issue-results-heading">
+    <div className="student-register__header"><h2 id="issue-results-heading">Issue Results</h2></div>
+    <div className="student-register__sheet">
+      <div className="student-register__toolbar"><label className="student-register__search"><span className="sr-only">Search students for results</span>
+        <input type="search" placeholder="Search students" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+      </label></div>
+      {loading && <p className="student-register__empty" role="status">Loading students…</p>}
+      {!loading && !students.length && <p className="student-register__empty">No students found.</p>}
+      {!loading && students.length > 0 && <div className="student-register__scroll" role="region" tabIndex={0} aria-label="Issue results table"><table>
+        <thead><tr><th>Student</th><th>Registration no.</th><th>Department</th><th>Result status</th><th>Action</th></tr></thead>
+        <tbody>{students.map((student) => <tr key={student.id}><th scope="row">{student.name}</th>
+          <td>{student.registrationNumber || 'Unassigned'}</td><td>{student.department || 'Unassigned'}</td>
+          <td>{selected?.id === student.id && semester ? status : 'Select semester'}</td>
+          <td><button type="button" className="student-register__action" onClick={() => openStudent(student)}>Issue Result</button></td>
+        </tr>)}</tbody>
+      </table></div>}
+      {totalPages > 1 && <div className="student-register__footer"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page} of {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button></div>}
+    </div>
+    {selected && <div className="student-register__editor">
+      <div className="student-register__header"><h3>{selected.name} · {selected.registrationNumber || 'Registration number unassigned'}</h3>
+        <button type="button" className="student-register__secondary" onClick={() => setSelected(null)}>Close</button></div>
+      <div className="student-register__fields">
+        <label>Semester<select value={semester} onChange={(event) => setSemester(event.target.value)}><option value="">Select semester</option>
+          {semesters.map((number) => <option key={number} value={number}>Semester {number}</option>)}</select></label>
+        <label>Department<select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>
+          {departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      </div>
+      {semester && departmentId && <>
+        <p>Result status: <strong>{status}</strong></p>
+        {semester === '8' && <><button type="button" className="student-register__secondary" onClick={() => setAddingSubject((value) => !value)}>
+          {addingSubject ? 'Cancel subject' : 'Add semester 8 subject'}</button>
+          {addingSubject && <form onSubmit={addSubject}><div className="student-register__fields">
+            <label>Subject name<input name="name" minLength="2" maxLength="120" required /></label>
+            <label>Subject code<input name="code" minLength="2" maxLength="12" pattern="[A-Za-z0-9._\-]+" required /></label>
+          </div><button className="student-register__primary" disabled={busy}>Save subject</button></form>}</>}
+        {loadingMarks ? <p role="status">Loading department subjects…</p> : subjects.length === 0 ?
+          <p>No subjects are configured for this department in semester {semester}.</p> :
+          <form onSubmit={save}><div className="student-register__scroll" role="region" tabIndex={0} aria-label="Subject marks"><table>
+            <thead><tr><th>Subject</th><th>Internal (40)</th><th>External (80)</th><th>Weighted total (100)</th></tr></thead>
+            <tbody>{subjects.map((subject) => { const row = entries[subject.id] || { internal: '', external: '' };
+              const rowValid = row.internal !== '' && row.external !== '' &&
+                Number.isInteger(Number(row.internal)) && Number.isInteger(Number(row.external)) &&
+                Number(row.internal) >= 0 && Number(row.internal) <= 40 &&
+                Number(row.external) >= 0 && Number(row.external) <= 80;
+              return <tr key={subject.id}><th scope="row">{subject.name} ({subject.code})</th>
+                <td><input aria-label={`${subject.name} internal marks`} type="number" min="0" max="40" step="1" required readOnly={lockedInternal.includes(subject.id)} value={row.internal} onChange={(event) => editMark(subject.id, 'internal', event.target.value)} /></td>
+                <td><input aria-label={`${subject.name} external marks`} type="number" min="0" max="80" step="1" required value={row.external} onChange={(event) => editMark(subject.id, 'external', event.target.value)} /></td>
+                <td>{rowValid ? score(row.internal, row.external).toFixed(2) : '—'}</td></tr>;
+            })}</tbody>
+          </table></div><button className="student-register__primary" disabled={busy || !valid}>Save draft marks</button></form>}
+        <div className="exam-totals" style={{ marginTop: '1rem' }}>
+          <div><dt>Weighted marks</dt><dd>{total === null ? '—' : `${total.toFixed(2)} / ${subjects.length * 100}`}</dd></div>
+          <div><dt>Percentage</dt><dd>{percentage === null ? '—' : `${percentage.toFixed(2)}%`}</dd></div>
+          <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
+          <div><dt>Grade</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
+          <div><dt>Conduct</dt><dd className={percentage !== null && percentage < 40 ? 'exam-conduct-fail' : percentage !== null && percentage >= 90 ? 'exam-conduct-distinction' : ''}>{percentage === null ? '—' : conductFor(percentage)}</dd></div>
+        </div>
+        <button type="button" className="student-register__primary" disabled={busy || changed || !subjects.length || savedMarks.length !== subjects.length || !selected.registrationNumber} onClick={publish}>Publish Result</button>
+        {changed && <p>Save all changed marks before publishing.</p>}
+      </>}
+    </div>}
+    {error && <p role="alert" className="student-register__error">{error} <button type="button" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>}
+    {notice && <p role="status" className="student-register__notice">{notice}</p>}
+  </section>;
+}

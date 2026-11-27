@@ -93,6 +93,13 @@ test('student view has no hall ticket box and opens results using the registered
   expect(within(table).getByText('B+')).toBeInTheDocument();
 });
 
+test('student sees a pending screen when no result has been published', async () => {
+  post.mockResolvedValue({ data: { student: studentWithNumber, marks: [] } });
+  render(<ResultsPanel students={[studentWithNumber]} isStudent />);
+  expect(await screen.findByText('Results not issued yet')).toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});
+
 test('student view reports an error when no registration number is assigned', async () => {
   render(<ResultsPanel students={[studentWithoutNumber]} canEdit={false} isStudent />);
   expect(screen.queryByLabelText('Hall ticket / registration number')).not.toBeInTheDocument();

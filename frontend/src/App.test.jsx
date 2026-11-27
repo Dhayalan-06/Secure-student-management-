@@ -19,11 +19,11 @@ function studentPage(page) {
   return { data: { data: records, page, limit: LIMIT, total: TOTAL_STUDENTS, totalPages: TOTAL_PAGES } };
 }
 
-function renderAppAsAdmin() {
+function renderAppAsAdmin(role = 'ADMIN') {
   localStorage.setItem('accessToken', 'token');
   api.get.mockImplementation((url, cfg) => {
     if (url === '/auth/me') {
-      return Promise.resolve({ data: { user: { id: 1, name: 'Admin', email: 'admin@example.edu', role: 'ADMIN' } } });
+      return Promise.resolve({ data: { user: { id: 1, name: 'Admin', email: 'admin@example.edu', role } } });
     }
     if (url === '/students') {
       const page = cfg?.params?.page ?? 1;
@@ -49,6 +49,15 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.removeItem('accessToken');
+});
+
+it('shows Issue Results only in admin navigation', async () => {
+  const admin = renderAppAsAdmin();
+  expect(await screen.findByRole('link', { name: 'Issue Results' })).toBeInTheDocument();
+  admin.unmount();
+  renderAppAsAdmin('STAFF');
+  await screen.findByText('Campus Registry');
+  expect(screen.queryByRole('link', { name: 'Issue Results' })).not.toBeInTheDocument();
 });
 
 it('loads all paginated student pages for the Add Fee dropdown and matches the API total', async () => {
