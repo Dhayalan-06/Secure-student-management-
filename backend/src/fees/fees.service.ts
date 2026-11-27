@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRole } from '../users/user.entity';
@@ -8,6 +8,7 @@ import { FeeStatus, FeeTransaction } from './fee-transaction.entity';
 
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 100;
+const feeDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 @Injectable()
 export class FeesService {
@@ -88,6 +89,9 @@ export class FeesService {
   }
 
   async create(dto: CreateFeeDto) {
+    if (dto.dueDate < feeDateFormat.format(Date.now())) {
+      throw new BadRequestException('Due date must be today or later.');
+    }
     const student = await this.students.findOne({
       where: { id: dto.studentId },
       relations: { department: true },

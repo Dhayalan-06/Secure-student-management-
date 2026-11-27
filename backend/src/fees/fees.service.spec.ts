@@ -1,9 +1,18 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { FeeStatus } from './fee-transaction.entity';
 import { FeesService } from './fees.service';
 
 describe('FeesService', () => {
-  it('creates new fee records as pending', async () => {
+  beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T18:30:00Z')); });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('rejects yesterday at midnight in India', async () => {
+    const service = new FeesService({} as any, {} as any);
+    await expect(service.create({ studentId: 3, description: 'Semester fee', amount: 10, dueDate: '2026-11-30' }))
+      .rejects.toThrow('Due date must be today or later.');
+  });
+
+  it.each(['2026-12-01', '2026-12-02'])('creates a pending fee due on %s', async dueDate => {
     const student = { id: 3, name: 'Arun', email: 'arun@example.com' };
     const students = {
       findOne: jest.fn(async () => student as any),
@@ -23,7 +32,7 @@ describe('FeesService', () => {
       studentId: 3,
       description: 'Semester fee',
       amount: 12500,
-      dueDate: '2026-12-01',
+      dueDate,
     });
 
     expect(fees.save).toHaveBeenCalledWith(

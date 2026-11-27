@@ -5,6 +5,7 @@ import { api } from './services/api';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const TOTAL_PAGES = 7;
 const LIMIT = 100;
 const TOTAL_STUDENTS = TOTAL_PAGES * LIMIT; // 700
@@ -90,13 +91,16 @@ it('loads all paginated student pages for the Add Fee dropdown and matches the A
   expect(screen.getByRole('combobox', { name: 'Student' })).toHaveValue('Student 700 (#700)');
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Tuition Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
-  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
+  expect(screen.getByLabelText('Due Date')).toHaveAttribute('min', today);
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2000-01-01' } });
+  expect(screen.getByRole('button', { name: /Create Pending Fee/ })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: today } });
   // Amount is read-only and calculated; CSE tuition = ₹85,000.
   expect(screen.getByLabelText('Amount (₹)')).toHaveValue('₹85,000');
   api.post.mockResolvedValue({});
   fireEvent.click(screen.getByRole('button', { name: /Create Pending Fee/ }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/fees',
-    expect.objectContaining({ studentId: 700, description: 'Tuition Fee', amount: 85000, dueDate: '2026-12-01' })));
+    expect.objectContaining({ studentId: 700, description: 'Tuition Fee', amount: 85000, dueDate: today })));
 });
 
 it('filters Add Fee students by name, ID, and email', async () => {
@@ -136,7 +140,7 @@ it('calculates tuition fee amounts for all six departments', async () => {
 
   await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Tuition Fee' } });
-  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: today } });
 
   const rates = { CSE: 85000, IT: 60000, CIVIL: 55000, EEE: 50000, ECE: 50000, MECH: 50000 };
   for (const [dept, expected] of Object.entries(rates)) {
@@ -155,7 +159,7 @@ it('calculates exam fee amount from number of papers', async () => {
   await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
-  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: today } });
 
   const amountField = screen.getByLabelText('Amount (₹)');
   const papersInput = await screen.findByLabelText('Number of Papers');
@@ -180,7 +184,7 @@ it('rejects invalid paper counts and blocks submission', async () => {
   await chooseStudent(1);
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'CSE' } });
-  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: today } });
 
   const papersInput = screen.getByLabelText('Number of Papers');
   const submit = screen.getByRole('button', { name: /Create Pending Fee/ });
@@ -199,7 +203,7 @@ it('rejects invalid paper counts and blocks submission', async () => {
   api.post.mockResolvedValue({});
   fireEvent.click(submit);
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/fees',
-    expect.objectContaining({ studentId: 1, description: 'Exam Fee', amount: 1350, dueDate: '2026-12-01' })));
+    expect.objectContaining({ studentId: 1, description: 'Exam Fee', amount: 1350, dueDate: today })));
 });
 
 it('switching fee types clears stale amounts and keeps student and due date', async () => {
@@ -210,7 +214,7 @@ it('switching fee types clears stale amounts and keeps student and due date', as
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
 
   await chooseStudent(1);
-  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: today } });
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'IT' } });
 
@@ -226,7 +230,7 @@ it('switching fee types clears stale amounts and keeps student and due date', as
   expect(screen.queryByLabelText('Number of Papers')).not.toBeInTheDocument();
   expect(amountField).toHaveValue('₹60,000');
   expect(screen.getByRole('combobox', { name: 'Student' })).toHaveValue('Student 1 (#1)');
-  expect(screen.getByLabelText('Due Date')).toHaveValue('2026-12-01');
+  expect(screen.getByLabelText('Due Date')).toHaveValue(today);
 
   // Switch back to Exam Fee: empty papers, blank amount
   fireEvent.change(screen.getByLabelText('Fee Type'), { target: { value: 'Exam Fee' } });

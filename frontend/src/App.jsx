@@ -52,9 +52,11 @@ function calculateFeeAmount(form) {
   return null;
 }
 
+const feeDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 function isFeeFormValid(form) {
   if (!form.studentId || !form.feeType || !form.department || !form.dueDate) return false;
-  return calculateFeeAmount(form) !== null;
+  return form.dueDate >= feeDateFormat.format(Date.now()) && calculateFeeAmount(form) !== null;
 }
 
 const workspacePages = [
@@ -693,6 +695,7 @@ export default function App() {
                       <input
                         className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
                         type="date"
+                        min={feeDateFormat.format(Date.now())}
                         required
                         value={feeForm.dueDate}
                         onChange={(e) => setFeeForm((current) => ({ ...current, dueDate: e.target.value }))}
