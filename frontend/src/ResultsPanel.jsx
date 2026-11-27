@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE, PageSizeControl, PageNavigation } from './TablePagination';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { gradeFor, conductFor } from './resultGrades';
@@ -176,6 +177,8 @@ function displayCode(row) {
 }
 
 function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester, initialSemester, closeLabel }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [marks, setMarks] = useState(released);
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -229,9 +232,11 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
     </dl>
     <section className="exam-register" aria-label="Semester marks">
       {terms.length ? <>
-        <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
+        <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setPage(1); setTerm(e.target.value); setEditor(null); setError(''); }}>
           {terms.map(value => <option key={value} value={value}>Semester {value}</option>)}
-        </select></label></div>
+        </select></label>
+          <PageSizeControl pageSize={pageSize} onChange={size => { setPageSize(size); setPage(1); }} />
+        </div>
         {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
           <h3>Edit marks · {editor.subjectName}</h3>
           <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
@@ -243,7 +248,7 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
         <div className="exam-table-scroll"><table>
           <caption className="sr-only">Semester {term} marks for {record.student.name}</caption>
           <thead><tr><th>Subject</th><th>Weighted marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
-          <tbody>{rows.map(row => {
+          <tbody>{rows.slice((page - 1) * pageSize, page * pageSize).map(row => {
             const score = scoreOf(row);
             const grade = score === null ? null : gradeFor(score);
             return <tr key={row.markId ?? row.subjectId}>
@@ -258,6 +263,7 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
             </tr>;
           })}</tbody>
         </table></div>
+        <PageNavigation page={page} lastPage={Math.ceil(rows.length / pageSize)} setPage={setPage} label="Semester results pagination" />
       </> : <p className="exam-empty">No marks recorded.</p>}
     </section>
   </div>;
@@ -265,6 +271,8 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
 
 function Marksheet({ record, canEdit, close }) {
   const [semester, setSemester] = useState(() => Math.max(1, ...record.marks.map((row) => Number(row.semester))));
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [marks, setMarks] = useState(record.marks);
   const [subjects, setSubjects] = useState([]);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -378,10 +386,11 @@ function Marksheet({ record, canEdit, close }) {
       <section className="exam-register" aria-label="Semester marks">
         <div className="exam-toolbar">
           <label>Semester <select value={semester} disabled={saving} onChange={event => {
-            setSemester(Number(event.target.value)); changeEditor(null);
+            setPage(1); setSemester(Number(event.target.value)); changeEditor(null);
           }}>
             {semesters.map(n => <option key={n} value={n}>Semester {n}</option>)}
           </select></label>
+          <PageSizeControl pageSize={pageSize} onChange={size => { setPageSize(size); setPage(1); }} />
           {canEdit && !editor && <button className="exam-secondary" type="button" disabled={catalogState === 'loading'}
             onClick={() => changeEditor('subject')}>Add subject</button>}
         </div>
@@ -417,7 +426,7 @@ function Marksheet({ record, canEdit, close }) {
             <table>
               <caption className="sr-only">Semester {semester} marks for {record.student.name}</caption>
               <thead><tr><th scope="col">Subject</th><th scope="col">Internal</th><th scope="col">Exam</th><th scope="col">Weighted total</th><th scope="col">Grade</th>{canEdit && <th scope="col">Action</th>}</tr></thead>
-              <tbody>{courses.map(course => {
+              <tbody>{courses.slice((page - 1) * pageSize, page * pageSize).map(course => {
                 const mark = bySubject.get(course.id);
                 return <tr key={course.id}>
                   <th scope="row"><span>{course.code}</span>{course.name}</th>
@@ -431,6 +440,7 @@ function Marksheet({ record, canEdit, close }) {
             </table>
           </div>
         ) : catalogState !== 'error' && <p className="exam-empty" role="status">{catalogState === 'loading' ? 'Loading subjects…' : 'No subjects have been added for this semester.'}</p>}
+        <PageNavigation page={page} lastPage={Math.ceil(courses.length / pageSize)} setPage={setPage} label="Semester results pagination" />
       </section>
     </div>
   );
