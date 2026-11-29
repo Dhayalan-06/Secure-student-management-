@@ -12,6 +12,7 @@ export class Student {
   registrationNumber: string | null;
   @Column({ type: 'int' }) age: number;
   @Column({ type: 'float', default: 0 }) cgpa: number;
+  @Column({ name: 'current_semester', type: 'smallint', default: 1 }) currentSemester: number;
   @OneToOne(() => User, user => user.studentProfile, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'user_id' }) user: User;
 

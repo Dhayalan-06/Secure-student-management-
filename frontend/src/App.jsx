@@ -9,8 +9,11 @@ import { DEPARTMENTS } from './departments';
 import RegistryShell from './RegistryShell';
 import WorkspaceHome from './WorkspaceHome';
 import FeeStudentCombobox from './FeeStudentCombobox';
+import MaterialForum from './MaterialForum';
+import HallticketForum from './HallticketForum';
 import './registry.css';
 import './results.css';
+import './forum.css';
 
 const emptyRegistrationProfile = {
   name: '',
@@ -98,7 +101,23 @@ const workspacePages = [
     id: 'issue-results', path: '/issue-results', label: 'Publish Result',
     icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
   },
+  {
+    id: 'hallticket-forum', path: '/hallticket-forum', label: 'Hallticket Forum',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7zM4 7l8 6 8-6" /></svg>,
+  },
+  {
+    id: 'material-forum', label: 'Material Forum',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.04C10.5 4.8 8.2 4 6 4a7 7 0 00-2 .3v13.4A7 7 0 016 17c2.2 0 4.5.8 6 2m0-12.96c1.5-1.24 3.8-2.04 6-2.04a7 7 0 012 .3v13.4a7 7 0 00-2-.3c-2.2 0-4.5.8-6 2m0-12.96v12.96" /></svg>,
+    children: [
+      { id: 'material-notes', path: '/material-forum/notes', label: 'Course Notes' },
+      { id: 'material-pyq', path: '/material-forum/pyq', label: 'PYQ & Model Papers' },
+    ],
+  },
 ];
+
+function flattenPages(pages) {
+  return pages.flatMap((page) => page.children ? page.children : [page]);
+}
 
 const FEE_PAGE_SIZE = 12;
 
@@ -139,17 +158,20 @@ export default function App() {
   const [feeTotal, setFeeTotal] = useState(0);
   const [feeTotalPages, setFeeTotalPages] = useState(1);
   const [feePageRevision, setFeePageRevision] = useState(0);
+  const [feeSearch, setFeeSearch] = useState('');
+  const [feeStatusFilter, setFeeStatusFilter] = useState('');
 
   const role = String(user?.role || '').toUpperCase();
   const isAdmin = role === 'ADMIN';
   const isStudent = role === 'STUDENT';
   const canViewFees = isAdmin || role === 'STUDENT';
   const allowedPages = workspacePages.filter((page) =>
-    (page.id !== 'fees' || canViewFees) && (page.id !== 'issue-results' || isAdmin)
+    (page.id !== 'fees' || canViewFees) &&
+    (page.id !== 'issue-results' || isAdmin) &&
+    (page.id !== 'hallticket-forum' || isAdmin || isStudent)
   ).filter((page) => !(isStudent && page.id === 'home'));
-  const workspacePage = workspacePages.find((page) =>
-    page.path === path && (page.id !== 'fees' || canViewFees) && (page.id !== 'issue-results' || isAdmin) && !(isStudent && page.id === 'home'),
-  ) ?? allowedPages[0];
+  const allowedLeafPages = flattenPages(allowedPages);
+  const workspacePage = allowedLeafPages.find((page) => page.path === path) ?? allowedLeafPages[0];
   const pageId = user ? workspacePage.id : mode;
   const visiblePage = checkingSession ? null : pageId;
   const previousPage = useRef(visiblePage);
@@ -228,6 +250,12 @@ export default function App() {
     if (user && path === '/issue-results' && !isAdmin) {
       navigate('/students', { replace: true });
     }
+    if (user && path === '/hallticket-forum' && !isAdmin && !isStudent) {
+      navigate('/students', { replace: true });
+    }
+    if (user && path === '/material-forum') {
+      navigate('/material-forum/notes', { replace: true });
+    }
   }, [user, path, canViewFees, navigate, isStudent, isAdmin]);
 
   useEffect(() => {
@@ -269,7 +297,7 @@ export default function App() {
         let page = isStudent ? 1 : feePage;
         const rows = [];
         while (!controller.signal.aborted) {
-          const { data } = await api.get('/fees', { params: { page, limit }, signal: controller.signal });
+          const { data } = await api.get('/fees', { params: { page, limit, search: feeSearch || undefined, status: feeStatusFilter || undefined }, signal: controller.signal });
           if (controller.signal.aborted) return;
           rows.push(...data.data);
           if (!isStudent || page >= data.totalPages || !data.data.length) {
@@ -292,7 +320,7 @@ export default function App() {
     }
 
     return () => controller.abort();
-  }, [user, canViewFees, isStudent, refresh, feePage, feePageSize, feePageRevision]);
+  }, [user, canViewFees, isStudent, refresh, feePage, feePageSize, feePageRevision, feeSearch, feeStatusFilter]);
 
   // Reset to page 1 when page size changes
   function handlePageSizeChange(newSize) {
@@ -401,6 +429,8 @@ export default function App() {
     setPassword('');
     setShowFeeForm(false);
     setFeeForm(emptyFeeForm);
+    setFeeSearch('');
+    setFeeStatusFilter('');
     navigate('/', { replace: true });
   }
 
@@ -619,7 +649,15 @@ export default function App() {
                       students={feeStudents}
                       status={feeStudentsStatus}
                       value={feeForm.studentId}
-                      onChange={(studentId) => setFeeForm((current) => ({ ...current, studentId }))}
+                      onChange={(studentId) => {
+                        const student = feeStudents.find((s) => String(s.id) === String(studentId));
+                        const deptName = student?.department?.name ?? (typeof student?.department === 'string' ? student.department : '');
+                        setFeeForm((current) => {
+                          const next = { ...current, studentId, department: deptName };
+                          next.amount = calculateFeeAmount(next) ?? '';
+                          return next;
+                        });
+                      }}
                       onRetry={loadFeeStudents}
                     />
                     <label className="text-sm font-medium text-foreground">
@@ -656,9 +694,12 @@ export default function App() {
                         }}
                       >
                         <option value="">Select department</option>
-                        {DEPARTMENTS.map((dept) => (
-                          <option key={dept} value={dept}>{dept}</option>
-                        ))}
+                        <option value="CSE">CSE</option>
+                        <option value="IT">IT</option>
+                        <option value="CIVIL">CIVIL</option>
+                        <option value="EEE">EEE</option>
+                        <option value="ECE">ECE</option>
+                        <option value="MECH">MECH</option>
                       </select>
                     </label>
                     {feeForm.feeType === 'Exam Fee' && (
@@ -696,20 +737,25 @@ export default function App() {
                         className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
                         type="date"
                         min={feeDateFormat.format(Date.now())}
+                        max="2099-12-31"
                         required
                         value={feeForm.dueDate}
-                        onChange={(e) => setFeeForm((current) => ({ ...current, dueDate: e.target.value }))}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const year = val.split('-')[0] ?? '';
+                          if (year.length <= 4) setFeeForm((current) => ({ ...current, dueDate: val }));
+                        }}
                       />
                     </label>
                     <div className="sm:col-span-2 lg:col-span-4">
                       <button
                         type="submit"
-                        disabled={busy || !students.length || !isFeeFormValid(feeForm)}
+                        disabled={busy || feeStudentsStatus !== 'ready' || !isFeeFormValid(feeForm)}
                         className="water-bubble-btn rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                       >
                         {busy ? 'Saving...' : 'Create Pending Fee'}
                       </button>
-                      {!students.length && (
+                      {feeStudents.length === 0 && feeStudentsStatus === 'ready' && (
                         <p className="mt-2 text-sm text-warning-text">Create a student record before adding a fee.</p>
                       )}
                     </div>
@@ -718,6 +764,24 @@ export default function App() {
 
                 {/* Fee Table with Pagination Toolbar */}
                 {isAdmin && <div className="fee-pagination-toolbar">
+                  <input
+                    type="search"
+                    placeholder="Search by student, fee type, or department…"
+                    value={feeSearch}
+                    onChange={(e) => { setFeeSearch(e.target.value); setFeePage(1); }}
+                    className="min-w-0 flex-1 rounded-xl border border-control bg-surface p-2 text-sm focus:border-blue-500 focus:outline-none"
+                    aria-label="Search fees"
+                  />
+                  <select
+                    value={feeStatusFilter}
+                    onChange={(e) => { setFeeStatusFilter(e.target.value); setFeePage(1); }}
+                    className="rounded-xl border border-control bg-surface p-2 text-sm focus:border-blue-500 focus:outline-none"
+                    aria-label="Filter by status"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="PAID">Paid</option>
+                  </select>
                   <label className="flex items-center gap-2 text-sm text-muted" htmlFor="fee-page-size">
                     <span className="sr-only">Rows per page</span>
                     Rows per page
@@ -893,6 +957,14 @@ export default function App() {
           </section>
         )}
         {workspacePage.id === 'issue-results' && isAdmin && <IssueResults initialEdit={state} />}
+        {workspacePage.id === 'hallticket-forum' && (
+          <HallticketForum isAdmin={isAdmin} isStudent={isStudent} />
+        )}
+        {(workspacePage.id === 'material-notes' || workspacePage.id === 'material-pyq') && (
+          <MaterialForum isAdmin={isAdmin} isStudent={isStudent} students={students}
+            activeTab={workspacePage.id === 'material-notes' ? 'notes' : 'pyq'}
+            onSwitchTab={(tab) => navigate(tab === 'notes' ? '/material-forum/notes' : '/material-forum/pyq')} />
+        )}
     </RegistryShell>
   );
 }

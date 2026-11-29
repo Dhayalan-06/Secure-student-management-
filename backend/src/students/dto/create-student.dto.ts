@@ -8,4 +8,6 @@ export class CreateStudentDto extends PartialType(RegistrationNumberDto) {
   @IsInt() @Min(16) @Max(100) age: number;
   @ValidateIf((_student, value) => value !== undefined)
   @IsNumber() @Min(0) @Max(10) cgpa?: number;
+  @ValidateIf((_student, value) => value !== undefined)
+  @IsInt() @Min(1) @Max(8) currentSemester?: number;
 }

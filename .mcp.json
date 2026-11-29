@@ -9,13 +9,9 @@
       "args": ["/c", "npx", "-y", "@playwright/mcp@latest"]
     },
     "postgres": {
-      "command": "cmd",
+      "command": "node",
       "args": [
-        "/c",
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-postgres",
-        "postgresql://postgres:Bhargav%401241@localhost:5432/secure_student_db"
+        "backend/scripts/start-postgres-mcp.cjs"
       ]
     },
     "github": {

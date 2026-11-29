@@ -10,6 +10,8 @@ import { Department } from './departments/department.entity';
 import { FeeTransaction } from './fees/fee-transaction.entity';
 import { FeesModule } from './fees/fees.module';
 import { ResultsModule } from './results/results.module';
+import { MaterialsModule } from './materials/materials.module';
+import { HallticketModule } from './hallticket/hallticket.module';
 
 @Module({
   imports: [
@@ -36,6 +38,8 @@ import { ResultsModule } from './results/results.module';
     StudentsModule,
     FeesModule,
     ResultsModule,
+    MaterialsModule,
+    HallticketModule,
   ],
 })
 export class AppModule {}

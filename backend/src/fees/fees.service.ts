@@ -22,6 +22,8 @@ export class FeesService {
   async list(user: any, query: any) {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(query.limit) || DEFAULT_PAGE_SIZE));
+    const search = typeof query.search === 'string' ? query.search.trim() : '';
+    const statusFilter = typeof query.status === 'string' ? query.status.toUpperCase() : '';
 
     const qb = this.fees
       .createQueryBuilder('fee')
@@ -34,6 +36,20 @@ export class FeesService {
       qb
         .innerJoin('student.user', 'user')
         .andWhere('user.id = :userId', { userId: user.id });
+    }
+
+    if (search) {
+      qb.andWhere(
+        `(LOWER(student.name) LIKE LOWER(:s)
+          OR LOWER(student.email) LIKE LOWER(:s)
+          OR LOWER(fee.description) LIKE LOWER(:s)
+          OR LOWER(department.name) LIKE LOWER(:s))`,
+        { s: `%${search}%` },
+      );
+    }
+
+    if (statusFilter === 'PAID' || statusFilter === 'PENDING') {
+      qb.andWhere('fee.status = :status', { status: statusFilter });
     }
 
     const [records, total] = await qb

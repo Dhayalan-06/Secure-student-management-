@@ -4,13 +4,14 @@ import { api } from './services/api';
 import { DEPARTMENTS } from './departments';
 import './student-register.css';
 
-const blankStudent = { name: '', email: '', registrationNumber: '', department: '', age: '' };
+const blankStudent = { name: '', email: '', registrationNumber: '', department: '', age: '', currentSemester: 1 };
 const formFields = [
   { name: 'name', label: 'Full name', type: 'text', minLength: 2, autoComplete: 'name' },
   { name: 'email', label: 'Email address', type: 'email', autoComplete: 'email' },
   { name: 'registrationNumber', label: 'Registration number (optional)', type: 'text', maxLength: 64, pattern: '[A-Za-z0-9][A-Za-z0-9\\/\\-]{0,63}', title: 'Start with a letter or digit. Use letters, digits, slashes and hyphens.' },
   { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
   { name: 'age', label: 'Age', type: 'number', min: 16, max: 100, step: 1 },
+  { name: 'currentSemester', label: 'Current semester', type: 'select', options: [1, 2, 3, 4, 5, 6, 7, 8] },
 ];
 
 function errorText(error, fallback) {
@@ -70,7 +71,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
   function beginEdit(student) {
     setStatus('');
     setError('');
-    setDraft(student ? { ...student, registrationNumber: student.registrationNumber ?? '' } : { ...blankStudent });
+    setDraft(student ? { ...student, registrationNumber: student.registrationNumber ?? '', currentSemester: student.currentSemester ?? 1 } : { ...blankStudent });
     requestAnimationFrame(() => editor.current?.querySelector('input')?.focus());
   }
 
@@ -84,6 +85,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
     const registrationNumber = draft.registrationNumber.trim().toUpperCase();
     const payload = {
       name: draft.name.trim(), department: draft.department.trim(), age: Number(draft.age),
+      currentSemester: Number(draft.currentSemester),
       ...(admin && { email: draft.email.trim() }),
       ...(admin && (registrationNumber || editing) && { registrationNumber: registrationNumber || null }),
     };
@@ -133,11 +135,11 @@ export default function StudentRegister({ role, onRecordsChanged }) {
                   <select name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
                     disabled={busy}
                     onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
-                    <option value="">Select a department</option>
+                    <option value="">Select {name === 'currentSemester' ? 'a semester' : 'a department'}</option>
                     {attributes.options.map((option) => (
-                      <option key={option} value={option}>{option}</option>
+                      <option key={option} value={option}>{name === 'currentSemester' ? `Semester ${option}` : option}</option>
                     ))}
-                    {draft[name] && !attributes.options.includes(draft[name]) && (
+                    {name !== 'currentSemester' && draft[name] && !attributes.options.includes(draft[name]) && (
                       <option key="current-value" value={draft[name]}>{draft[name]}</option>
                     )}
                   </select>
@@ -177,7 +179,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
             <table>
               <caption className="sr-only">{canEdit ? 'Student register' : 'My student record'}</caption>
               <thead><tr>
-                {['Student', 'Student ID', 'Registration no.', 'Department', 'Age', ...(canEdit ? ['Actions'] : [])].map(title => <th scope="col" key={title}>{title}</th>)}
+                {['Student', 'Student ID', 'Registration no.', 'Department', 'Semester', 'Age', ...(canEdit ? ['Actions'] : [])].map(title => <th scope="col" key={title}>{title}</th>)}
               </tr></thead>
               <tbody>
                 {records.map(student => (
@@ -189,6 +191,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
                     <td data-label="Student ID" className="student-register__number">#{student.id}</td>
                     <td data-label="Registration no." className="student-register__number">{student.registrationNumber || 'Unassigned'}</td>
                     <td data-label="Department">{student.department || '—'}</td>
+                    <td data-label="Semester">{student.currentSemester ? `Sem ${student.currentSemester}` : '—'}</td>
                     <td data-label="Age">{student.age ?? '—'}</td>
                     {canEdit && <td data-label="Actions"><div className="student-register__actions">
                       <button type="button" disabled={busy} className="student-register__action" aria-label={'Edit ' + student.name} onClick={() => beginEdit(student)}>Edit</button>

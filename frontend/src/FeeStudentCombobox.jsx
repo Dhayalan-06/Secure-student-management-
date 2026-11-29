@@ -8,9 +8,13 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
   const selected = students.find((student) => String(student.id) === String(value));
   const search = query.trim().toLowerCase();
   const matches = search
-    ? students.filter((student) => [student.name, student.id, student.email].some((part) =>
+    ? students.filter((student) => [student.name, student.id, student.email, student.department?.name ?? student.department].some((part) =>
       String(part ?? '').toLowerCase().includes(search)))
     : students;
+
+  function deptLabel(student) {
+    return student?.department?.name ?? (typeof student?.department === 'string' ? student.department : '') ?? '';
+  }
 
   function choose(student) {
     onChange(String(student.id));
@@ -103,7 +107,8 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => choose(student)}
             >
-              {student.name} (#{student.id})
+              <span>{student.name}</span>
+              <span className="ml-1.5 text-xs text-muted">(#{student.id})</span>
             </div>
           ))}
         </div>

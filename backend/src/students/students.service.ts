@@ -180,6 +180,7 @@ export class StudentsService {
       department: s.department?.name,
       age: s.age,
       cgpa: s.cgpa,
+      currentSemester: s.currentSemester,
     };
   }
 

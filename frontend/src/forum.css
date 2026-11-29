@@ -1,0 +1,400 @@
+.forum-page { display: grid; gap: 1.25rem; max-width: 860px; }
+.forum-header p { color: var(--muted); margin-top: .2rem; font-size: .88rem; }
+.forum-tabs { display: flex; gap: .5rem; border-bottom: 1px solid var(--divider); }
+.forum-tab { padding: .6rem 1rem; font-size: .85rem; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+.forum-tab:hover { color: var(--foreground); }
+.forum-tab.active { color: var(--registry-accent, #254ec4); border-bottom-color: var(--registry-accent, #254ec4); }
+.forum-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .9rem; }
+.forum-filters label, .forum-form label, .forum-paper-select { display: flex; flex-direction: column; gap: .3rem; font-size: .82rem; font-weight: 600; color: var(--foreground); }
+.forum-filters select, .forum-filters input, .forum-form select, .forum-form input, .forum-paper-select select {
+  border: 1px solid var(--control); border-radius: .6rem; padding: .55rem .7rem; font-size: .85rem; background: var(--surface); color: var(--foreground);
+}
+.forum-section { border: 1px solid var(--divider); border-radius: .8rem; padding: 1rem 1.1rem; background: var(--surface); display: grid; gap: .75rem; }
+.forum-section h3 { font-size: 1rem; font-weight: 700; }
+.forum-toolbar { display: flex; justify-content: flex-end; }
+.forum-form { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; background: var(--raised, var(--surface)); padding: .9rem; border-radius: .6rem; border: 1px dashed var(--divider); }
+.forum-form button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  border: 1px solid var(--divider);
+  border-bottom-color: var(--control);
+  border-radius: .5rem;
+  padding: .45rem .9rem;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--foreground);
+  cursor: pointer;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--raised) 100%);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.12);
+  transition: background 140ms, border-color 140ms, box-shadow 140ms, transform 100ms;
+}
+.forum-form button:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--control);
+  box-shadow: 0 2px 5px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.forum-form button:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.14);
+}
+.forum-form button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.forum-inline-form { display: flex; gap: .5rem; }
+.forum-inline-form input { flex: 1; border: 1px solid var(--control); border-radius: .6rem; padding: .5rem .7rem; background: var(--surface); color: var(--foreground); }
+.forum-list { display: grid; gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.forum-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .65rem .8rem; border: 1px solid var(--divider); border-radius: .6rem; }
+.forum-list-title { font-size: .86rem; font-weight: 600; }
+.forum-list-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.forum-list-actions button, .forum-paper-actions button {
+  border: 1px solid var(--divider);
+  border-bottom-color: var(--control);
+  border-radius: .5rem;
+  padding: .4rem .7rem;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--raised) 100%);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: background 140ms, border-color 140ms, box-shadow 140ms, transform 100ms;
+}
+.forum-list-actions button:hover, .forum-paper-actions button:hover {
+  background: var(--raised);
+  border-color: var(--control);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.1);
+}
+.forum-list-actions button:active, .forum-paper-actions button:active {
+  transform: scale(0.96);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.14);
+}
+.forum-list-actions button:disabled, .forum-paper-actions button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.forum-danger { color: var(--danger-text); border-color: var(--danger-text) !important; border-bottom-color: var(--danger-text) !important; }
+.forum-danger:hover { background: var(--danger-surface) !important; }
+.forum-paper-select { align-items: center; }
+.forum-paper-select select { width: 100%; font-size: .88rem; padding: .6rem 1rem; }
+.forum-paper-actions { display: flex; gap: .5rem; justify-content: center; }
+.forum-hint { color: var(--muted); font-size: .85rem; }
+.forum-empty { color: var(--muted); font-size: .9rem; padding: 1.2rem; text-align: center; border: 1px dashed var(--divider); border-radius: .6rem; }
+.forum-notice { color: var(--success-text); font-size: .85rem; }
+.forum-error { color: var(--danger-text); font-size: .85rem; }
+.forum-draft-banner { color: var(--warning-text); background: var(--warning-surface); padding: .5rem .7rem; border-radius: .5rem; font-size: .82rem; }
+@media (max-width: 640px) {
+  .forum-filters, .forum-form { grid-template-columns: 1fr; }
+  .forum-list li { flex-direction: column; align-items: flex-start; }
+}
+
+/* ── Material Forum filter bar ──────────────────────────────────── */
+.mat-page { max-width: 900px; }
+.mat-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem;
+  justify-content: center;
+  align-items: flex-end;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: 1rem;
+  padding: 1.1rem 1.4rem 1.2rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
+}
+.mat-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  min-width: 155px;
+  flex: 1;
+}
+.mat-filter-field span {
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mat-filter-field select, .mat-filter-field input {
+  border: 1.5px solid var(--control);
+  border-radius: .7rem;
+  padding: .62rem .9rem;
+  font-size: .88rem;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+  width: 100%;
+}
+.mat-filter-field select:focus {
+  border-color: var(--registry-accent, #254ec4);
+  box-shadow: 0 0 0 3px rgba(37,78,196,.12);
+}
+.mat-filter-field select:disabled, .mat-filter-field input[readonly] { opacity: .5; cursor: default; }
+
+/* ── Material Forum action buttons ─────────────────────────────── */
+.mat-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .52rem 1.15rem;
+  font-size: .84rem;
+  font-weight: 700;
+  border: 1.5px solid var(--registry-accent, #254ec4);
+  border-radius: .6rem;
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 9%, var(--surface));
+  color: var(--registry-accent, #254ec4);
+  cursor: pointer;
+  transition: background 130ms, box-shadow 130ms, transform 90ms;
+  box-shadow: 0 1px 4px rgba(37,78,196,.14);
+  letter-spacing: .01em;
+}
+.mat-add-btn:hover {
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 16%, var(--surface));
+  box-shadow: 0 3px 10px rgba(37,78,196,.22);
+}
+.mat-add-btn:active { transform: scale(0.96); }
+
+.mat-save-btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .55rem 1.3rem;
+  font-size: .85rem;
+  font-weight: 700;
+  border: none;
+  border-radius: .6rem;
+  background: var(--registry-accent, #254ec4);
+  color: #fff;
+  cursor: pointer;
+  transition: filter 130ms, transform 90ms, box-shadow 130ms;
+  box-shadow: 0 2px 8px rgba(37,78,196,.28);
+}
+.mat-save-btn:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 4px 14px rgba(37,78,196,.35); }
+.mat-save-btn:active:not(:disabled) { transform: scale(0.97); }
+.mat-save-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+@media (max-width: 600px) {
+  .mat-filter-bar { flex-direction: column; align-items: stretch; padding: .9rem 1rem; }
+  .mat-filter-field { min-width: 0; }
+}
+
+/* ── Course Notes futuristic list ───────────────────────────────── */
+.mat-notes-list {
+  list-style: none;
+  margin: 0;
+  padding: .35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@keyframes mat-note-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.mat-note-row {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: .72rem .95rem;
+  border-radius: .72rem;
+  position: relative;
+  animation: mat-note-in 220ms cubic-bezier(.4,0,.2,1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+  transition: background 160ms cubic-bezier(.4,0,.2,1);
+  cursor: default;
+}
+
+.mat-note-row:hover {
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 9%, var(--surface));
+}
+
+.mat-note-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: .5rem;
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 11%, transparent);
+  color: var(--registry-accent, #254ec4);
+  transition: background 160ms, color 160ms;
+}
+
+.mat-note-row:hover .mat-note-icon {
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 20%, transparent);
+}
+
+.mat-note-title {
+  flex: 1;
+  min-width: 0;
+  font-size: .88rem;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 160ms;
+}
+
+.mat-note-row:hover .mat-note-title {
+  color: var(--registry-accent, #254ec4);
+}
+
+.mat-note-actions {
+  display: flex;
+  gap: .3rem;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateX(9px);
+  transition: opacity 160ms cubic-bezier(.4,0,.2,1), transform 160ms cubic-bezier(.4,0,.2,1);
+}
+
+.mat-note-row:hover .mat-note-actions,
+.mat-note-row:focus-within .mat-note-actions {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.mat-note-btn {
+  padding: .3rem .58rem;
+  font-size: .74rem;
+  font-weight: 650;
+  border: 1px solid var(--divider);
+  border-bottom-color: var(--control);
+  border-radius: .42rem;
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0,0,0,.07);
+  transition: background 100ms, border-color 100ms, box-shadow 100ms, transform 80ms;
+}
+
+.mat-note-btn:hover {
+  background: var(--raised);
+  border-color: var(--control);
+  box-shadow: 0 2px 6px rgba(0,0,0,.13);
+}
+
+.mat-note-btn:active { transform: scale(0.93); box-shadow: inset 0 1px 2px rgba(0,0,0,.12); }
+
+.mat-note-btn.danger {
+  color: var(--danger-text, #c0392b);
+  border-color: color-mix(in srgb, var(--danger-text, #c0392b) 35%, transparent);
+}
+
+.mat-note-btn.danger:hover {
+  background: var(--danger-surface, #fff0ef);
+  border-color: color-mix(in srgb, var(--danger-text, #c0392b) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mat-note-row { animation: none; }
+  .mat-note-actions { opacity: 1; transform: none; }
+}
+
+/* ── Department scope badge ─────────────────────────────────────── */
+.forum-dept-badge {
+  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .3rem .65rem; border-radius: 2rem;
+  font-size: .78rem; font-weight: 600;
+  background: color-mix(in srgb, var(--registry-accent, #254ec4) 10%, transparent);
+  color: var(--registry-accent, #254ec4);
+  border: 1px solid color-mix(in srgb, var(--registry-accent, #254ec4) 25%, transparent);
+}
+
+/* ── Hallticket live search ─────────────────────────────────────── */
+.ht-live-search { position: relative; display: flex; align-items: center; }
+.ht-live-input {
+  flex: 1; border: 1px solid var(--control); border-radius: .65rem;
+  padding: .62rem .85rem; font-size: .88rem;
+  background: var(--surface); color: var(--foreground);
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.ht-live-input:focus {
+  border-color: var(--registry-accent, #254ec4);
+  box-shadow: 0 0 0 3px rgba(37,78,196,.12);
+}
+.ht-search-spin { position: absolute; right: .8rem; color: var(--muted); pointer-events: none; }
+
+/* ── Semester rows ──────────────────────────────────────────────── */
+.ht-semester-list { margin-top: .1rem; }
+.ht-semester-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: .75rem;
+  padding: .65rem .8rem !important;
+}
+.ht-semester-info { display: flex; flex-direction: column; gap: .12rem; min-width: 0; flex: 1; }
+.ht-semester-name { font-size: .88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-semester-meta { font-size: .76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-semester-select {
+  flex-shrink: 0;
+  border: 1px solid var(--control); border-radius: .5rem;
+  padding: .35rem .55rem; font-size: .82rem;
+  background: var(--surface); color: var(--foreground);
+  cursor: pointer;
+  transition: border-color 120ms;
+}
+.ht-semester-select:focus { border-color: var(--registry-accent, #254ec4); outline: none; }
+.ht-semester-select:disabled { opacity: .5; cursor: wait; }
+
+/* ── Student combobox (IssueTicket) ────────────────────────────── */
+.ht-combobox { position: relative; }
+.ht-combobox-trigger {
+  display: flex; align-items: center;
+  border: 1px solid var(--control); border-radius: .65rem;
+  background: var(--surface); cursor: text;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.ht-combobox-trigger:focus-within {
+  border-color: var(--registry-accent, #254ec4);
+  box-shadow: 0 0 0 3px rgba(37,78,196,.12);
+}
+.ht-combobox-input {
+  flex: 1; min-width: 0;
+  padding: .62rem .85rem; font-size: .88rem;
+  background: transparent; color: var(--foreground);
+  border: none; outline: none; border-radius: .65rem;
+}
+.ht-combobox-input:disabled { opacity: .6; cursor: not-allowed; }
+.ht-combobox-icon {
+  padding: 0 .75rem; color: var(--muted);
+  display: flex; align-items: center; flex-shrink: 0;
+}
+.ht-combobox-list {
+  position: absolute; z-index: 50; left: 0; right: 0;
+  margin-top: .3rem;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: .65rem;
+  box-shadow: 0 10px 32px rgba(0,0,0,.14);
+  max-height: 230px; overflow-y: auto;
+  padding: .3rem;
+}
+.ht-combobox-empty { padding: .65rem .85rem; font-size: .84rem; color: var(--muted); }
+.ht-combobox-option {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .58rem .8rem; border-radius: .45rem;
+  cursor: pointer; gap: .6rem;
+  transition: background 80ms;
+}
+.ht-combobox-option.ht-active { background: var(--raised); }
+.ht-combobox-option.ht-selected { background: rgba(37,78,196,.09); }
+.ht-combo-name { font-size: .88rem; font-weight: 600; }
+.ht-combo-reg { font-size: .78rem; color: var(--muted); flex-shrink: 0; }
+
+/* ── Spinner ────────────────────────────────────────────────────── */
+@keyframes ht-spin { to { transform: rotate(360deg); } }
+.ht-spin { animation: ht-spin .75s linear infinite; display: block; }

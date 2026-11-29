@@ -36,6 +36,23 @@ it('saves a registration number with the edited record and notifies the dashboar
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it('updates the current semester from the student edit form', async () => {
+  api.get.mockResolvedValue({ data: { data: [{ ...person, currentSemester: 3 }], total: 1 } });
+  api.patch.mockResolvedValue({});
+  const refresh = jest.fn();
+  render(<StudentRegister role="ADMIN" onRecordsChanged={refresh} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Ananya Rao' }));
+  const semester = screen.getByLabelText('Current semester');
+  expect(semester).toHaveValue('3');
+  fireEvent.change(semester, { target: { value: '6' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save record' }));
+
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/students/80',
+    expect.objectContaining({ currentSemester: 6 })));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
 it('keeps identifiers read-only for staff and excludes them from updates', async () => {
   api.patch.mockResolvedValue({});
   render(<StudentRegister role="STAFF" onRecordsChanged={jest.fn()} />);
