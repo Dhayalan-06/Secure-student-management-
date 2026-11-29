@@ -20,7 +20,7 @@ export default function RegistryShell({ pages, activePage, user, name, isDark, o
   // aria-hidden=false and tabIndex are correct (CSS alone can't fix AT state).
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 760px)');
+    const mq = window.matchMedia('(max-width: 600px)');
     if (!mq) return; // JSDOM may return undefined
     const sync = (e) => { if (e.matches) setExpanded(new Set(groupIds)); };
     sync(mq);
@@ -39,9 +39,9 @@ export default function RegistryShell({ pages, activePage, user, name, isDark, o
   return (
     <div className="registry-shell">
       <aside className="registry-rail">
-        <Link to="/home" aria-label="Campus registry home" className="registry-brand">
-          <span className="registry-monogram" aria-hidden="true">S</span>
-          <span>Campus Registry<small>Secure Student Management</small></span>
+        <Link to="/home" aria-label="XYZ University home" className="registry-brand">
+          <img className="registry-logo" src="/brand/xyz-logo-128.png" alt="" width="44" height="44" />
+          <span>XYZ University<small>Student Management</small></span>
         </Link>
         <nav aria-label="Academic workspace">
           {pages.map((page) => page.children ? (

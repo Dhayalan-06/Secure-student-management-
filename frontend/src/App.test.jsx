@@ -57,13 +57,13 @@ it('shows Publish Result only in admin navigation', async () => {
   expect(await screen.findByRole('link', { name: 'Publish Result' })).toBeInTheDocument();
   admin.unmount();
   renderAppAsAdmin('STAFF');
-  await screen.findByText('Campus Registry');
+  await screen.findByText('XYZ University');
   expect(screen.queryByRole('link', { name: 'Publish Result' })).not.toBeInTheDocument();
 });
 
 it('loads all paginated student pages for the Add Fee dropdown and matches the API total', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
 
   // Open the Fees workspace page, then Add Fee.
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
@@ -105,7 +105,7 @@ it('loads all paginated student pages for the Add Fee dropdown and matches the A
 
 it('filters Add Fee students by name, ID, and email', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Show students' }));
@@ -133,7 +133,7 @@ it('filters Add Fee students by name, ID, and email', async () => {
 
 it('calculates tuition fee amounts for all six departments', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
@@ -151,7 +151,7 @@ it('calculates tuition fee amounts for all six departments', async () => {
 
 it('calculates exam fee amount from number of papers', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
@@ -176,7 +176,7 @@ it('calculates exam fee amount from number of papers', async () => {
 
 it('rejects invalid paper counts and blocks submission', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
@@ -208,7 +208,7 @@ it('rejects invalid paper counts and blocks submission', async () => {
 
 it('switching fee types clears stale amounts and keeps student and due date', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /\+ Add Fee/ }));
   await waitFor(() => expect(screen.queryByText('Loading students…')).not.toBeInTheDocument());
@@ -240,7 +240,7 @@ it('switching fee types clears stale amounts and keeps student and due date', as
 
 it('shows an error with retry when a page fails instead of a partial list', async () => {
   renderAppAsAdmin();
-  await waitFor(() => expect(screen.getByText('Campus Registry')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('XYZ University')).toBeInTheDocument());
   fireEvent.click(screen.getByRole('link', { name: 'Fee ledger', exact: true }));
   const addFee = await screen.findByRole('button', { name: /\+ Add Fee/ });
   fireEvent.click(addFee);

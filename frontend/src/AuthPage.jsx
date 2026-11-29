@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LoginFeatures from './LoginFeatures';
 import InteractiveCTAButton from './InteractiveCTAButton';
@@ -6,20 +6,47 @@ import { GoogleLogin } from '@react-oauth/google';
 import { ThemeSwitch } from './ThemeSwitch';
 import { DEPARTMENTS } from './departments';
 
-/* ─── SSM Logo ─────────────────────────────────────────────────────────────── */
-function SSMLogo({ size = 36 }) {
+function UniversityLogo({ size = 36 }) {
+  return <img src="/brand/xyz-logo-128.png" alt="" width={size} height={size} className="shrink-0 drop-shadow-sm" />;
+}
+
+// A pill-shaped track on the wrapper's edge (corner radius = half the fixed
+// height). pathLength=100 lets one light line travel the perimeter at constant
+// speed while its colour drifts from the theme accent through Google's colours.
+function GoogleRing() {
+  const rect = { x: 0, y: 0, width: '100%', height: '100%', rx: 25, ry: 25, pathLength: 100, fill: 'none' };
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <rect width="36" height="36" rx="10" fill="url(#ssm-grad)" />
-      <path d="M9 24 C9 24 10.5 18 18 18 C25.5 18 27 12 27 12" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="18" cy="18" r="2.5" fill="white" />
-      <defs>
-        <linearGradient id="ssm-grad" x1="0" y1="0" x2="36" y2="36">
-          <stop offset="0%" stopColor="#1E40AF" />
-          <stop offset="100%" stopColor="#172554" />
-        </linearGradient>
-      </defs>
+    <svg aria-hidden="true" focusable="false" className="google-ring">
+      <rect {...rect} className="google-ring__track" />
+      <rect {...rect} className="google-ring__line google-ring__line--halo" />
+      <rect {...rect} className="google-ring__line google-ring__line--tail" />
+      <rect {...rect} className="google-ring__line google-ring__line--head" />
     </svg>
+  );
+}
+
+// Google renders its own button in an iframe; only its supported appearance
+// options are set here and the glass treatment lives on the surrounding halo.
+function GoogleButtonHalo({ isDark, busy, children }) {
+  const frame = useRef(null);
+  const [width, setWidth] = useState(320);
+  useEffect(() => {
+    const node = frame.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.max(200, Math.min(400, Math.floor((entry.contentRect.width) / 10) * 10));
+      setWidth((current) => (current === next ? current : next));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={frame} className="auth-google-halo" data-busy={busy || undefined}>
+      <GoogleRing />
+      <div className="auth-google-halo__button">
+        {children({ width, theme: 'outline' })}
+      </div>
+    </div>
   );
 }
 
@@ -52,17 +79,16 @@ export default function AuthPage({
     onSubmit(e);
   }
 
-  const inputCls =
-    'w-full rounded-xl border-0 bg-raised px-4 py-3 text-base text-foreground placeholder:text-muted outline-none transition-shadow duration-150 focus:ring-2 focus:ring-blue-400/70';
+  const inputCls = 'auth-field';
 
   return (
     <main
-      className={`auth-page relative flex min-h-screen w-full items-center justify-center p-4 sm:p-6 lg:p-10 font-['Plus_Jakarta_Sans',sans-serif] overflow-hidden${isExiting ? ' auth-zoom-exit' : ''}`}
+      className={`auth-page relative flex min-h-screen w-full items-center justify-center p-4 sm:p-6 lg:p-10 overflow-hidden${isExiting ? ' auth-zoom-exit' : ''}`}
       data-campus-lighting={isDark ? 'night' : 'day'}
     >
       {/* Outer card shell */}
       <div
-        className="bg-surface relative z-10 w-full max-w-[1060px] rounded-[2.5rem] shadow-[0_30px_80px_rgba(0,0,0,0.45)]"
+        className="auth-card relative z-10 w-full max-w-[1060px] rounded-[2.25rem]"
       >
         <div className="flex flex-col md:flex-row items-stretch min-h-[580px]">
 
@@ -71,8 +97,11 @@ export default function AuthPage({
 
             {/* Logo + wordmark */}
             <div className="mb-7 flex items-center gap-2.5 border-b border-divider pb-4">
-              <SSMLogo size={34} />
-              <span className="text-sm font-semibold tracking-tight text-foreground">Secure Student Management</span>
+              <UniversityLogo size={44} />
+              <span className="flex flex-col leading-tight">
+                <span className="font-display text-base font-bold tracking-tight text-foreground">XYZ University</span>
+                <span className="text-xs font-medium text-muted">Student Management</span>
+              </span>
               <ThemeSwitch isDark={isDark} onToggle={onToggleTheme} aria-label="Dark mode" />
             </div>
 
@@ -81,11 +110,11 @@ export default function AuthPage({
               <h1
                 id={`${mode}-heading`}
                 tabIndex={-1}
-                className="text-[30px] font-bold text-foreground tracking-tight"
+                className="auth-title text-[clamp(1.9rem,3.4vw,2.6rem)] text-foreground"
               >
                 {mode === 'login' ? 'Login' : 'Create an account'}
               </h1>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-2.5 text-sm text-muted">
                 {mode === 'login'
                   ? 'Access your student records.'
                   : 'Register as a student to get started'}
@@ -94,16 +123,16 @@ export default function AuthPage({
 
             {/* Alerts */}
             {message && (
-              <div role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800">
-                <svg className="h-4 w-4 shrink-0 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
+              <div role="status" className="auth-alert auth-alert--success">
+                <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
                 {message}
               </div>
             )}
             {error && (
-              <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800">
-                <svg className="h-4 w-4 shrink-0 text-rose-500" fill="currentColor" viewBox="0 0 20 20">
+              <div role="alert" className="auth-alert auth-alert--error">
+                <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                 </svg>
                 {error}
@@ -117,7 +146,7 @@ export default function AuthPage({
               {mode === 'register' && (
                 <>
                   <div>
-                    <label htmlFor="auth-full-name" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">
+                    <label htmlFor="auth-full-name" className="auth-label">
                       Full name
                     </label>
                     <input
@@ -132,7 +161,7 @@ export default function AuthPage({
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-department" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">
+                    <label htmlFor="auth-department" className="auth-label">
                       Department
                     </label>
                     <select
@@ -152,7 +181,7 @@ export default function AuthPage({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="auth-age" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">Age</label>
+                    <label htmlFor="auth-age" className="auth-label">Age</label>
                     <input
                       id="auth-age"
                       className={inputCls}
@@ -170,7 +199,7 @@ export default function AuthPage({
 
               {/* Email */}
               <div>
-                <label htmlFor="auth-email" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">
+                <label htmlFor="auth-email" className="auth-label">
                   Email
                 </label>
                 <input
@@ -187,7 +216,7 @@ export default function AuthPage({
 
               {/* Password */}
               <div>
-                <label htmlFor="auth-password" className="mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wider">
+                <label htmlFor="auth-password" className="auth-label">
                   Password
                 </label>
                 <div className="relative">
@@ -206,7 +235,7 @@ export default function AuthPage({
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-link hover:bg-raised"
+                    className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface hover:text-foreground"
                   >
                     {showPassword ? (
                       <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -231,7 +260,7 @@ export default function AuthPage({
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 cursor-pointer rounded border-neutral-300 accent-blue-700 focus:ring-0"
+                    className="h-4 w-4 cursor-pointer rounded"
                   />
                   <span className="text-sm text-muted">Remember me</span>
                 </label>
@@ -260,13 +289,21 @@ export default function AuthPage({
                   <div className="flex-1 border-t border-divider" />
                 </div>
 
-                <div className="flex flex-col items-center justify-center gap-2">
-                  <GoogleLogin
-                    text="continue_with"
-                    onSuccess={onSubmitGoogleCredential}
-                    onError={() => setError('Google sign-in failed. Please try again.')}
-                  />
-                </div>
+                <GoogleButtonHalo isDark={isDark} busy={busy}>
+                  {({ width, theme }) => (
+                    <GoogleLogin
+                      key={theme}
+                      text="continue_with"
+                      shape="pill"
+                      size="large"
+                      theme={theme}
+                      logo_alignment="center"
+                      width={width}
+                      onSuccess={onSubmitGoogleCredential}
+                      onError={() => setError('Google sign-in failed. Please try again.')}
+                    />
+                  )}
+                </GoogleButtonHalo>
               </div>
             )}
 

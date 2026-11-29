@@ -50,7 +50,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
       }
     }}>
       <label htmlFor="fee-student" className="block">Student</label>
-      <div className="mt-1 flex rounded-xl border border-control bg-surface focus-within:border-blue-500">
+      <div className="fee-combobox-trigger mt-1 flex border border-control bg-surface">
         <input
           ref={inputRef}
           id="fee-student"
@@ -92,7 +92,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
         </button>
       </div>
       {open && (
-        <div id="fee-student-options" role="listbox" aria-label="Students" className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-control bg-surface p-1 shadow-lg">
+        <div id="fee-student-options" role="listbox" aria-label="Students" className="fee-combobox-list absolute z-20 mt-1.5 max-h-60 w-full overflow-y-auto p-1.5">
           {status === 'loading' && <p className="p-2 text-muted">Loading students…</p>}
           {status === 'error' && <p className="p-2 text-muted">Failed to load students</p>}
           {status === 'ready' && matches.length === 0 && <p className="p-2 text-muted">No students found</p>}
@@ -102,7 +102,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
               id={`fee-student-option-${student.id}`}
               role="option"
               aria-selected={String(value) === String(student.id)}
-              className={`cursor-pointer rounded-lg px-3 py-2 font-normal ${index === activeIndex ? 'bg-raised' : ''}`}
+              className={`fee-combobox-option cursor-pointer px-3 py-2 font-normal${index === activeIndex ? ' is-active' : ''}`}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => choose(student)}

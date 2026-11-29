@@ -179,7 +179,7 @@ export default function App() {
   useLayoutEffect(() => {
     const theme = isDark ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#172438' : '#ffffff');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#160f11' : '#f6ece6');
     try {
       localStorage.setItem('student-management-theme', theme);
     } catch {
@@ -590,7 +590,7 @@ export default function App() {
         {/* Global Notifications */}
         <div>
           {message && (
-            <div role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-success-surface p-3.5 text-sm text-success-text shadow-sm">
+            <div role="status" className="workspace-alert workspace-alert--success">
               <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
@@ -598,7 +598,7 @@ export default function App() {
             </div>
           )}
           {error && (
-            <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl bg-danger-surface p-3.5 text-sm text-danger-text shadow-sm">
+            <div role="alert" className="workspace-alert workspace-alert--error">
               <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
               </svg>
@@ -616,12 +616,12 @@ export default function App() {
               )}
               {/* SECTION 2: STUDENT FEES */}
               <section className="route-page" aria-labelledby="fees-heading" hidden={workspacePage.id !== 'fees'}>
-                <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div className="fee-page-head">
                   <div>
-                    <h2 id="fees-heading" tabIndex={-1} className="text-2xl font-bold text-foreground">
+                    <h2 id="fees-heading" tabIndex={-1}>
                       Student Fees
                     </h2>
-                    <p className="mt-1 text-sm text-muted">
+                    <p>
                       Monitor tuition schedules, fee dues, and transactions.
                     </p>
                   </div>
@@ -636,7 +636,7 @@ export default function App() {
                           return true;
                         });
                       }}
-                      className="water-bubble-btn rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
+                      className="water-bubble-btn bg-primary min-h-11 px-5 text-sm text-on-primary"
                     >
                       {showFeeForm ? 'Cancel' : '+ Add Fee'}
                     </button>
@@ -644,7 +644,7 @@ export default function App() {
                 </div>
 
                 {showFeeForm && isAdmin && (
-                  <form onSubmit={saveFee} className="mb-6 grid gap-4 rounded-2xl border border-divider bg-raised/50 p-5 sm:p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <form onSubmit={saveFee} className="fee-form grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <FeeStudentCombobox
                       students={feeStudents}
                       status={feeStudentsStatus}
@@ -751,7 +751,7 @@ export default function App() {
                       <button
                         type="submit"
                         disabled={busy || feeStudentsStatus !== 'ready' || !isFeeFormValid(feeForm)}
-                        className="water-bubble-btn rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                        className="water-bubble-btn bg-primary min-h-11 px-6 text-sm text-on-primary"
                       >
                         {busy ? 'Saving...' : 'Create Pending Fee'}
                       </button>
@@ -807,9 +807,9 @@ export default function App() {
                 </div>}
 
                 {/* Fees Table */}
-                <div className="overflow-x-auto rounded-2xl border border-divider bg-surface shadow-sm">
+                <div className={`fee-table-card${isAdmin ? '' : ' fee-table-card--solo'}`} role="region" tabIndex={0} aria-label="Fee records table">
                   <table className="w-full border-collapse text-left text-sm">
-                    <thead className="border-b border-divider bg-raised/60 text-xs font-semibold uppercase tracking-wider text-muted">
+                    <thead className="border-b border-divider text-xs font-semibold uppercase text-muted">
                       <tr>
                         {['Student', 'Department', 'Fee', 'Amount', 'Due Date', 'Status', 'Paid On'].map((heading) => (
                           <th key={heading} className="whitespace-nowrap px-4 py-3.5">{heading}</th>
@@ -864,7 +864,7 @@ export default function App() {
                         </tr>
                       )}
                       {feeStatus === 'ready' && fees.map((fee) => (
-                        <tr key={fee.id} className="hover:bg-raised/40 transition-colors">
+                        <tr key={fee.id}>
                           <td className="whitespace-nowrap px-4 py-3.5 font-medium text-foreground">{fee.studentName}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-muted">{fee.departmentName || '—'}</td>
                           <td className="px-4 py-3.5 text-foreground">{fee.description}</td>
@@ -873,13 +873,7 @@ export default function App() {
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-muted">{fee.dueDate}</td>
                           <td className="px-4 py-3.5">
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                fee.status === 'PAID'
-                                  ? 'bg-success-surface text-success-text'
-                                  : 'bg-warning-surface text-warning-text'
-                              }`}
-                            >
+                            <span className={`status-chip ${fee.status === 'PAID' ? 'status-chip--paid' : 'status-chip--pending'}`}>
                               {fee.status}
                             </span>
                           </td>

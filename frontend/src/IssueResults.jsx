@@ -227,9 +227,9 @@ export default function IssueResults({ initialEdit = null }) {
           const terms = statuses.filter(item => item.studentId === student.id);
           const issued = terms.some(item => item.published);
           return <tr key={student.id}><th scope="row">{student.name}</th>
-          <td>{student.registrationNumber || 'Unassigned'}</td><td>{student.department || 'Unassigned'}</td>
-          <td>{issued ? 'Published' : terms.length ? 'Draft' : 'Not issued yet'}</td>
-          <td><button type="button" className="student-register__action" disabled={busy} onClick={() => {
+          <td data-label="Registration no.">{student.registrationNumber || 'Unassigned'}</td><td data-label="Department">{student.department || 'Unassigned'}</td>
+          <td data-label="Result status"><span className={'publish-status publish-status--' + (issued ? 'published' : terms.length ? 'draft' : 'none')}>{issued ? 'Published' : terms.length ? 'Draft' : 'Not issued yet'}</span></td>
+          <td data-label="Action"><button type="button" className="student-register__action" disabled={busy} onClick={() => {
             if (issued) { setSelected(null); setViewing(student); setNotice(''); setError(''); }
             else openStudent(student);
           }}>{issued ? 'Issued Results' : 'Issue Result'}</button></td>
@@ -247,7 +247,7 @@ export default function IssueResults({ initialEdit = null }) {
           {departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       </div>
       {semester && departmentId && <>
-        <p>Result status: <strong>{status}</strong></p>
+        <p>Result status: <strong className={'publish-status publish-status--' + (status === 'Published' ? 'published' : status === 'Draft' ? 'draft' : 'none')}>{status}</strong></p>
         {semester === '8' && <><button type="button" className="student-register__secondary" onClick={() => setAddingSubject((value) => !value)}>
           {addingSubject ? 'Cancel subject' : 'Add semester 8 subject'}</button>
           {addingSubject && <form onSubmit={addSubject}><div className="student-register__fields">
@@ -264,9 +264,9 @@ export default function IssueResults({ initialEdit = null }) {
                 Number(row.internal) >= 0 && Number(row.internal) <= 40 &&
                 Number(row.external) >= 0 && Number(row.external) <= 80;
               return <tr key={subject.id}><th scope="row">{subject.name} ({subject.code})</th>
-                <td><input aria-label={`${subject.name} internal marks`} type="number" min="0" max="40" step="1" required readOnly={lockedInternal.includes(subject.id)} value={row.internal} onChange={(event) => editMark(subject.id, 'internal', event.target.value)} /></td>
-                <td><input aria-label={`${subject.name} external marks`} type="number" min="0" max="80" step="1" required value={row.external} onChange={(event) => editMark(subject.id, 'external', event.target.value)} /></td>
-                <td>{rowValid ? score(row.internal, row.external).toFixed(2) : '—'}</td></tr>;
+                <td data-label="Internal (40)"><input aria-label={`${subject.name} internal marks`} type="number" min="0" max="40" step="1" required readOnly={lockedInternal.includes(subject.id)} value={row.internal} onChange={(event) => editMark(subject.id, 'internal', event.target.value)} /></td>
+                <td data-label="External (80)"><input aria-label={`${subject.name} external marks`} type="number" min="0" max="80" step="1" required value={row.external} onChange={(event) => editMark(subject.id, 'external', event.target.value)} /></td>
+                <td data-label="Weighted total" className="student-register__number">{rowValid ? score(row.internal, row.external).toFixed(2) : '—'}</td></tr>;
             })}</tbody>
           </table></div><button className="student-register__primary" disabled={busy || !valid || !changed}>Save draft marks</button></form>}
         <div className="exam-totals" style={{ marginTop: '1rem' }}>
