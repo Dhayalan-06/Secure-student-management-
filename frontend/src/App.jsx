@@ -140,7 +140,6 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
 
-  const [studentTotal, setStudentTotal] = useState(0);
   const [studentStatus, setStudentStatus] = useState('loading');
   const [feeStatus, setFeeStatus] = useState('loading');
 
@@ -171,6 +170,11 @@ export default function App() {
     (page.id !== 'hallticket-forum' || isAdmin || isStudent)
   ).filter((page) => !(isStudent && page.id === 'home'));
   const allowedLeafPages = flattenPages(allowedPages);
+  // The sidebar shows one link per section; sub-sections (Course Notes, PYQ) are
+  // switched with the tabs inside the page, so they are not repeated in the sidebar.
+  const sidebarPages = allowedPages.map(({ children, ...page }) => children
+    ? { ...page, path: children[0].path, activeIds: children.map((child) => child.id) }
+    : page);
   const workspacePage = allowedLeafPages.find((page) => page.path === path) ?? allowedLeafPages[0];
   const pageId = user ? workspacePage.id : mode;
   const visiblePage = checkingSession ? null : pageId;
@@ -270,7 +274,6 @@ export default function App() {
         if (controller.signal.aborted) return;
         const rows = studentRecords(data);
         setStudents(rows);
-        setStudentTotal(data?.total ?? rows.length);
         setStudentStatus('ready');
       })
       .catch((e) => {
@@ -281,17 +284,6 @@ export default function App() {
       });
 
     if (canViewFees) {
-      // Load fee totals for dashboard
-      api
-        .get('/fees/totals', { signal: controller.signal })
-        .then(() => {
-          if (controller.signal.aborted) return;
-          // Dashboard uses totals from this response
-        })
-        .catch(() => {
-          // Totals are optional, don't fail the whole load
-        });
-
       async function loadLedger() {
         const limit = isStudent ? 100 : feePageSize;
         let page = isStudent ? 1 : feePage;
@@ -585,7 +577,7 @@ export default function App() {
   const displayName = user.name || user.email.split('@')[0];
 
   return (
-    <RegistryShell pages={allowedPages} activePage={workspacePage} user={user} name={displayName}
+    <RegistryShell pages={sidebarPages} activePage={workspacePage} user={user} name={displayName}
       isDark={isDark} onTheme={() => setIsDark((current) => !current)} onLogout={logout}>
         {/* Global Notifications */}
         <div>
@@ -608,8 +600,7 @@ export default function App() {
         </div>
 
         {workspacePage.id === 'home' && (
-          <WorkspaceHome user={user} students={students} total={studentTotal} fees={fees}
-            studentStatus={studentStatus} feeStatus={feeStatus} />
+          <WorkspaceHome user={{ ...user, role }} />
         )}
               {workspacePage.id === 'students' && (
                 <StudentRegister role={role} onRecordsChanged={() => setRefresh((v) => v + 1)} />

@@ -89,3 +89,17 @@ test('expanded children have no tabIndex override', () => {
   const link = screen.getByRole('link', { name: /course notes/i });
   expect(link).not.toHaveAttribute('tabindex', '-1');
 });
+
+it('labels the student register "My profile" for a student, whatever the role casing', () => {
+  const students = { id: 'students', path: '/students', label: 'Student register', icon: null };
+  render(
+    <MemoryRouter>
+      <RegistryShell pages={[students]} activePage={students} user={{ role: 'student' }}
+        name="Rajesh" isDark={false} onTheme={() => {}} onLogout={() => {}}>
+        <div />
+      </RegistryShell>
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', '/students');
+  expect(screen.queryByText('Student register')).not.toBeInTheDocument();
+});

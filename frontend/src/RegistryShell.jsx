@@ -4,7 +4,9 @@ import { ThemeSwitch } from './ThemeSwitch';
 
 export default function RegistryShell({ pages, activePage, user, name, isDark, onTheme, onLogout, children }) {
   const role = user.role.charAt(0) + user.role.slice(1).toLowerCase();
-  const pageLabel = (page) => page.id === 'students' && user.role === 'STUDENT' ? 'My profile' : page.label;
+  // The API sends roles in lower case ("student"), so compare case-insensitively.
+  const isStudent = user.role.toUpperCase() === 'STUDENT';
+  const pageLabel = (page) => page.id === 'students' && isStudent ? 'My profile' : page.label;
 
   const groupIds = pages.filter((p) => p.children).map((p) => p.id);
 
@@ -69,13 +71,13 @@ export default function RegistryShell({ pages, activePage, user, name, isDark, o
               </div>
             </div>
           ) : (
-            <Link key={page.id} to={page.path} aria-current={activePage.id === page.id ? 'page' : undefined}>
+            <Link key={page.id} to={page.path} aria-current={activePage.id === page.id || page.activeIds?.includes(activePage.id) ? 'page' : undefined}>
               {page.icon}<span>{pageLabel(page)}</span>
             </Link>
           ))}
         </nav>
         <div className="registry-account">
-          <div className="registry-person"><span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><div><strong>{name}</strong><small>{role} account{user.role === 'STUDENT' && ' • Student view'}</small></div></div>
+          <div className="registry-person"><span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><div><strong>{name}</strong><small>{role} account{isStudent && ' • Student view'}</small></div></div>
           <div className="registry-actions">
             <ThemeSwitch isDark={isDark} onToggle={onTheme} aria-label="Dark mode" className="registry-theme-switch" />
             <button type="button" onClick={onLogout}>Log out</button>
