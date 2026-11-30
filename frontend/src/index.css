@@ -1236,3 +1236,66 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent-strong)
   :is(.student-register__primary, .exam-primary, .mat-save-btn, button.water-bubble-btn, .student-register__secondary,
       .student-register__action, .exam-secondary, .mat-note-btn, .mat-add-btn) { transform: none !important; transition: none; }
 }
+
+/* ══ Refinements: lit edges, sliding tab indicator, row entrances ═══════ */
+:root { --edge-hi: rgb(255 255 255 / .85); }
+:root[data-theme="dark"] { --edge-hi: rgb(255 236 226 / .07); }
+
+/* A crisp top highlight gives each working surface a lit edge. */
+:is(.student-register__sheet, .student-register__editor, .fee-table-card, .fee-form, .forum-section, .mat-filter-bar,
+    .registry-panel, .registry-services, .registry-metric, .exam-register, .exam-totals, .exam-access) {
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--edge-hi);
+}
+.registry-bar { position: sticky; }
+.registry-bar::after {
+  content: "";
+  position: absolute;
+  left: clamp(16px, 3.3vw, 52px);
+  right: clamp(16px, 3.3vw, 52px);
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent) 30%, color-mix(in srgb, var(--accent) 55%, transparent) 70%, transparent);
+}
+@media (max-width: 600px) { .registry-bar { position: static; } }
+
+/* Tabs: one raised indicator slides to the active tab. Transition-based, so a
+   quick back-and-forth reverses from wherever it is. */
+@supports selector(:has(*)) {
+  .forum-tabs {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .forum-tabs::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc((100% - 12px) / 2);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--neu-raised-sm), inset 0 1px 0 var(--edge-hi);
+    transition: transform 320ms var(--ease-out);
+  }
+  .forum-tabs:has(.forum-tab:last-child.active)::before { transform: translateX(calc(100% + 4px)); }
+  .forum-tab { position: relative; z-index: 1; }
+  .forum-tab.active { background: transparent; box-shadow: none; }
+}
+
+/* Rows rise in when a page of records arrives; capped so long tables never wait. */
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr { animation: row-in 280ms var(--ease-out) both; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(2) { animation-delay: 25ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(3) { animation-delay: 50ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(4) { animation-delay: 75ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(5) { animation-delay: 100ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(6) { animation-delay: 125ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(7) { animation-delay: 150ms; }
+:is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr:nth-child(n + 8) { animation-delay: 175ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .forum-tabs::before { transition: none; }
+  :is(.student-register, .fee-table-card, .exam-table-scroll, .registry-panel) tbody tr { animation: none; }
+}
