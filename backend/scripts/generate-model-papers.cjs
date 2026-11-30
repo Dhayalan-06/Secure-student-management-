@@ -18,6 +18,7 @@ const page = { width: 595.28, height: 841.89, margin: 29 };
 const navy = '#172d49';
 const pale = '#e8eef5';
 const ink = '#152033';
+const universityLogo = path.join(root, 'backend', 'src', 'hallticket', 'assets', 'xyz-logo-128.png');
 
 function shortCode(code) { return code.replace(/^IMP-D\d+-S\d+-/, ''); }
 function safe(s) { return String(s).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, ''); }
@@ -286,9 +287,9 @@ function section(doc, title, subtitle, y) {
 async function renderPaper(subject, year, questions, target) {
   await new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 0, info: {
-      Title: `XYZ University ${year} Model Paper - ${subject.name}`,
+      Title: `XYZ University ${year} Practice Question Paper - ${subject.name}`,
       Subject: `${subject.department} Semester ${subject.semester} - ${subject.code}`,
-      Author: 'XYZ University Model Paper Generator',
+      Author: 'XYZ University Practice Paper Generator',
     }});
     const out = fs.createWriteStream(target);
     doc.pipe(out);
@@ -300,16 +301,13 @@ async function renderPaper(subject, year, questions, target) {
     rect(doc, x, x, w, page.height - 2 * x);
     rect(doc, x + 4, x + 4, w - 8, page.height - 2 * x - 8);
 
-    // Bordered university header and official-looking but clearly labelled model paper.
+    // Use the same university emblem as the hall-ticket renderer.
     rect(doc, x + 6, 37, w - 12, 86);
     const sealX = x + 42;
     const sealY = 78;
-    doc.circle(sealX, sealY, 26).lineWidth(1.4).strokeColor(navy).stroke();
-    doc.circle(sealX, sealY, 22).lineWidth(0.6).strokeColor(navy).stroke();
-    centered(doc, 'XYZ', sealX - 22, sealY - 10, 44, 'Times-Bold', 15, navy);
-    centered(doc, 'UNIVERSITY', sealX - 23, sealY + 7, 46, 'Helvetica-Bold', 5.2, navy);
+    doc.image(universityLogo, sealX - 26, sealY - 26, { width: 52, height: 52 });
     centered(doc, 'XYZ UNIVERSITY', x + 80, 48, w - 100, 'Times-Bold', 18, navy);
-    centered(doc, `MODEL QUESTION PAPER - ${year}`, x + 80, 74, w - 100, 'Helvetica-Bold', 11, navy);
+    centered(doc, `PRACTICE QUESTION PAPER - ${year}`, x + 80, 74, w - 100, 'Helvetica-Bold', 11, navy);
     centered(doc, 'Undergraduate Degree Examination', x + 80, 95, w - 100, 'Helvetica', 9);
 
     const gridX = x + 6;
@@ -341,7 +339,62 @@ async function renderPaper(subject, year, questions, target) {
 
 function csvCell(value) { return `"${String(value ?? '').replace(/"/g, '""')}"`; }
 
+function parseCsvLine(line) {
+  const fields = [];
+  let value = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' && quoted && line[i + 1] === '"') { value += '"'; i++; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === ',' && !quoted) { fields.push(value); value = ''; }
+    else value += char;
+  }
+  fields.push(value);
+  if (quoted) throw new Error('Malformed manifest CSV');
+  return fields;
+}
+
+async function refreshPdfsOffline(previewOnly = false) {
+  const manifestPath = path.join(outputDir, 'model-papers-manifest.csv');
+  const lines = (await fsp.readFile(manifestPath, 'utf8')).trim().split(/\r?\n/);
+  const header = parseCsvLine(lines.shift());
+  const expected = ['subject_id','department','semester','code','subject','year','filename','question_count'];
+  if (header.join(',') !== expected.join(',')) throw new Error('Unexpected manifest columns');
+  const papers = lines.map(line => {
+    const row = Object.fromEntries(header.map((key, i) => [key, parseCsvLine(line)[i]]));
+    return { ...row, name: row.subject, semester: Number(row.semester), year: Number(row.year) };
+  });
+  if (papers.length !== 526 || new Set(papers.map(p => p.filename)).size !== 526) {
+    throw new Error('Expected 526 unique paper filenames in the manifest');
+  }
+  const selected = previewOnly ? papers.slice(0, 1) : papers;
+  const updatedDir = path.join(root, 'tmp', 'model-papers-updated');
+  await fsp.mkdir(updatedDir, { recursive: true });
+  for (const paper of selected) {
+    if (path.basename(paper.filename) !== paper.filename || !paper.filename.endsWith('.pdf')) {
+      throw new Error(`Unsafe filename in manifest: ${paper.filename}`);
+    }
+    if (!fs.existsSync(path.join(uploadDir, paper.filename))) {
+      throw new Error(`Current uploaded paper missing: ${paper.filename}`);
+    }
+    await renderPaper(paper, paper.year, makeQuestions(paper, paper.year), path.join(updatedDir, paper.filename));
+  }
+  if (previewOnly) {
+    console.log(JSON.stringify({ preview: path.join(updatedDir, selected[0].filename) }));
+    return;
+  }
+  const backupDir = path.join(root, 'tmp', 'model-papers-before-logo-update');
+  await fsp.mkdir(backupDir, { recursive: true });
+  for (const paper of papers) {
+    await fsp.copyFile(path.join(uploadDir, paper.filename), path.join(backupDir, paper.filename));
+    await fsp.copyFile(path.join(updatedDir, paper.filename), path.join(uploadDir, paper.filename));
+  }
+  console.log(JSON.stringify({ refreshed: papers.length, backupDir, uploadDir }));
+}
+
 async function main() {
+  if (process.argv.includes('--preview-pdf-offline')) return refreshPdfsOffline(true);
+  if (process.argv.includes('--refresh-pdfs-offline')) return refreshPdfsOffline(false);
   const client = new Client({
     host: process.env.DB_HOST || 'localhost', port: Number(process.env.DB_PORT || 5432),
     user: process.env.DB_USERNAME || 'postgres', password: process.env.DB_PASSWORD,

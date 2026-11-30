@@ -101,8 +101,8 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
   return (
     <div className="forum-page mat-page">
       <header className="forum-header">
-        <h2 id={activeTab === 'notes' ? 'material-notes-heading' : 'material-pyq-heading'} tabIndex={-1}>Material Forum</h2>
-        <p>Course Notes, Previous Year Question Papers, and Model Papers.</p>
+        <h2 id={activeTab === 'notes' ? 'material-notes-heading' : 'material-pyq-heading'} tabIndex={-1}>{activeTab === 'pyq' ? "PYQ's" : 'Material Forum'}</h2>
+        <p>{activeTab === 'pyq' ? 'Previous Year Question Papers and practice papers.' : 'Course notes for your subjects.'}</p>
       </header>
 
       {/* ── centered filter bar ── */}
@@ -147,7 +147,7 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
 
       <div className="forum-tabs" role="tablist" aria-label="Material Forum sections">
         <button type="button" role="tab" aria-selected={activeTab === 'notes'} className={activeTab === 'notes' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('notes')}>Course Notes</button>
-        <button type="button" role="tab" aria-selected={activeTab === 'pyq'} className={activeTab === 'pyq' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('pyq')}>PYQ &amp; Model Papers</button>
+        <button type="button" role="tab" aria-selected={activeTab === 'pyq'} className={activeTab === 'pyq' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('pyq')}>PYQ's</button>
       </div>
 
       {subjectId && (
@@ -219,10 +219,10 @@ function PyqModelPapers({ isAdmin, subjectId, papers, status, onRead, onDownload
   const [selectedId, setSelectedId] = useState('');
   useEffect(() => { if (papers.length && !papers.some((p) => String(p.id) === selectedId)) setSelectedId(String(papers[0].id)); }, [papers]);
   const selected = papers.find((p) => String(p.id) === selectedId);
-  const paperLabel = (p) => `${p.paperLabel ? p.paperLabel + ' — ' : ''}${p.materialType === 'pyq' ? 'Previous Year Paper' : 'Model Paper'}${p.paperLabel ? '' : ' — ' + p.title}`;
+  const paperLabel = (p) => `${p.paperLabel ? p.paperLabel + ' — ' : ''}${p.materialType === 'pyq' ? 'Previous Year Paper' : 'Practice Paper'}${p.paperLabel ? '' : ' — ' + (p.materialType === 'model' ? p.title.replace(/Model Paper/gi, 'Practice Paper') : p.title)}`;
 
   return (
-    <section aria-label="PYQ and model papers" className="forum-section">
+    <section aria-label="PYQ's and practice papers" className="forum-section">
       {isAdmin && (
         <div className="forum-toolbar">
           <button type="button" className="mat-add-btn" onClick={() => { setEditing(null); setShowForm((v) => !v); }}>
@@ -235,7 +235,7 @@ function PyqModelPapers({ isAdmin, subjectId, papers, status, onRead, onDownload
           onDone={() => { setShowForm(false); setEditing(null); onSaved(); }} setError={setError} />
       )}
       {status === 'loading' && <p className="forum-hint">Loading papers…</p>}
-      {status === 'ready' && !papers.length && <p className="forum-empty">No previous year or model papers have been uploaded for this subject yet.</p>}
+      {status === 'ready' && !papers.length && <p className="forum-empty">No PYQ's or practice papers have been uploaded for this subject yet.</p>}
       {status === 'ready' && papers.length > 0 && (
         <>
           <label className="forum-paper-select">Choose a paper
@@ -246,7 +246,7 @@ function PyqModelPapers({ isAdmin, subjectId, papers, status, onRead, onDownload
           {selected && (
             <div className="forum-paper-actions">
               <button type="button" onClick={() => onRead(selected.id)}>Preview</button>
-              <button type="button" onClick={() => onDownload(selected.id, selected.originalFilename)}>Download</button>
+              <button type="button" onClick={() => onDownload(selected.id, selected.materialType === 'model' ? selected.originalFilename.replace(/_Model_/g, '_Practice_') : selected.originalFilename)}>Download</button>
               {isAdmin && <button type="button" onClick={() => { setEditing(selected); setShowForm(true); }}>Replace</button>}
               {isAdmin && <button type="button" className="forum-danger" onClick={() => onDelete(selected.id)}>Delete</button>}
             </div>
@@ -317,11 +317,11 @@ function PaperForm({ subjectId, editing, onDone, setError }) {
       <label>Paper type
         <select value={paperType} onChange={(e) => setPaperType(e.target.value)} disabled={Boolean(editing)}>
           <option value="pyq">Previous Year Paper</option>
-          <option value="model">Model Paper</option>
+          <option value="model">Practice Paper</option>
         </select>
       </label>
       <label>Year / session label (optional)<input value={paperLabel} onChange={(e) => setPaperLabel(e.target.value)} maxLength={120} placeholder="e.g. Nov 2025" /></label>
-      <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={2} maxLength={200} placeholder="e.g. Model Paper 1" /></label>
+      <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={2} maxLength={200} placeholder="e.g. Practice Paper 1" /></label>
       <label>PDF file<input ref={fileRef} type="file" accept="application/pdf" required={!editing} /></label>
       {editing && <p className="forum-hint">Choosing a new file replaces the existing one; leave empty to keep it.</p>}
       <CtaButton type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save paper'}</CtaButton>

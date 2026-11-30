@@ -110,7 +110,7 @@ const workspacePages = [
     icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.04C10.5 4.8 8.2 4 6 4a7 7 0 00-2 .3v13.4A7 7 0 016 17c2.2 0 4.5.8 6 2m0-12.96c1.5-1.24 3.8-2.04 6-2.04a7 7 0 012 .3v13.4a7 7 0 00-2-.3c-2.2 0-4.5.8-6 2m0-12.96v12.96" /></svg>,
     children: [
       { id: 'material-notes', path: '/material-forum/notes', label: 'Course Notes' },
-      { id: 'material-pyq', path: '/material-forum/pyq', label: 'PYQ & Model Papers' },
+      { id: 'material-pyq', path: '/material-forum/pyq', label: "PYQ's" },
     ],
   },
 ];
