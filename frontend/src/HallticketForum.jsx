@@ -253,7 +253,7 @@ function ExamSessionManager({ sessions, selectedSessionId, onSelect, onCreated, 
             {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
           </select>
         </label>
-        <button type="submit" className="water-bubble-btn" disabled={busy}>{busy ? 'Creating…' : 'Create session'}</button>
+        <button type="submit" className="water-bubble-btn bg-primary" disabled={busy}>{busy ? 'Creating…' : 'Create session'}</button>
       </form>
       {sessions.length > 0 && (
         <ul className="forum-list">
@@ -359,7 +359,7 @@ function IssueTicket({ session, setError, setMessage }) {
       {issueBlockedReason && <p className="forum-draft-banner">{issueBlockedReason}</p>}
       <div className="forum-paper-actions">
         <button type="button" onClick={preview} disabled={!studentId}>Preview</button>
-        <button type="button" className="water-bubble-btn" onClick={issue} disabled={!studentId || busy || Boolean(issueBlockedReason)}>
+        <button type="button" className="water-bubble-btn bg-primary" onClick={issue} disabled={!studentId || busy || Boolean(issueBlockedReason)}>
           {busy ? 'Issuing…' : 'Issue ticket'}
         </button>
       </div>
