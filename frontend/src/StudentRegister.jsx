@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { DEPARTMENTS } from './departments';
 import StudentDashboard from './StudentDashboard';
+import CtaButton from './CtaButton';
 import './student-register.css';
 
 const blankStudent = { name: '', email: '', registrationNumber: '', department: '', age: '', currentSemester: 1 };
@@ -122,7 +123,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
     <section className="student-register" aria-labelledby="students-heading">
       <div className="student-register__header">
         <h2 id="students-heading" tabIndex={-1}>{canEdit ? 'Student register' : 'My student record'}</h2>
-        {admin && <button type="button" className="student-register__primary" disabled={busy} onClick={() => beginEdit(null)}>+ Add student</button>}
+        {admin && <CtaButton disabled={busy} onClick={() => beginEdit(null)}>+ Add student</CtaButton>}
       </div>
 
       {role === 'STUDENT' && <StudentDashboard />}
@@ -155,7 +156,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
             ))}
           </div>
           <div className="student-register__buttons">
-            <button className="student-register__primary" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button>
+            <CtaButton type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</CtaButton>
             <button type="button" className="student-register__secondary" disabled={busy} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
           </div>
         </form>

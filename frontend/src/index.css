@@ -370,6 +370,99 @@ button.water-bubble-btn[class*="bg-primary"]:hover:enabled {
   }
 }
 
+/* ── CTA Button — cursor-tracked glow ───────────────────────────────── */
+/* Glow origin follows the cursor via JS → CSS vars --mx / --my           */
+.cta-btn {
+  --mx: 50%;
+  --my: 50%;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .625rem 1.125rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--primary));
+  border-radius: var(--radius-pill);
+  font-size: .875rem;
+  font-weight: 650;
+  font-family: var(--font-body);
+  letter-spacing: .005em;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    box-shadow var(--dur) var(--ease-out);
+}
+
+/* Radial glow at cursor position */
+.cta-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 90px at var(--mx) var(--my),
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 250ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cta-btn:hover:enabled::before,
+.cta-btn:focus-visible::before { opacity: 1; }
+
+.cta-btn__text,
+.cta-btn__arrow { position: relative; z-index: 1; }
+
+.cta-btn__arrow {
+  display: flex;
+  align-items: center;
+  transition: transform 220ms var(--ease-spring);
+}
+
+.cta-btn:hover:enabled .cta-btn__arrow { transform: translateX(4px); }
+
+.cta-btn:hover:enabled {
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 20px -4px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 1px 3px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+.cta-btn:active:enabled {
+  transform: translateY(0) scale(.97);
+  transition-duration: 80ms;
+}
+
+.cta-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.cta-btn:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .cta-btn {
+  background: color-mix(in srgb, var(--accent) 85%, var(--primary));
+  color: #24161a;
+  border-color: color-mix(in srgb, var(--accent) 70%, #fff 30%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-btn,
+  .cta-btn::before,
+  .cta-btn__arrow { transition: none !important; }
+  .cta-btn::before { opacity: 0 !important; }
+}
+
 /* ── Smooth Curly Moving Border Beam ─────────────────────────────────── */
 @keyframes curly-beam-rotate {
   0%   { transform: translate(-50%, -50%) rotate(0deg) scale(1, 1); }

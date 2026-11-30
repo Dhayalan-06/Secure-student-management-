@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
+import CtaButton from './CtaButton';
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -253,7 +254,7 @@ function ExamSessionManager({ sessions, selectedSessionId, onSelect, onCreated, 
             {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
           </select>
         </label>
-        <button type="submit" className="water-bubble-btn bg-primary" disabled={busy}>{busy ? 'Creating…' : 'Create session'}</button>
+        <CtaButton type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create session'}</CtaButton>
       </form>
       {sessions.length > 0 && (
         <ul className="forum-list">
@@ -359,9 +360,9 @@ function IssueTicket({ session, setError, setMessage }) {
       {issueBlockedReason && <p className="forum-draft-banner">{issueBlockedReason}</p>}
       <div className="forum-paper-actions">
         <button type="button" onClick={preview} disabled={!studentId}>Preview</button>
-        <button type="button" className="water-bubble-btn bg-primary" onClick={issue} disabled={!studentId || busy || Boolean(issueBlockedReason)}>
+        <CtaButton onClick={issue} disabled={!studentId || busy || Boolean(issueBlockedReason)}>
           {busy ? 'Issuing…' : 'Issue ticket'}
-        </button>
+        </CtaButton>
       </div>
       {lastIssued && String(lastIssued.studentId) === studentId && (
         <p className="forum-notice">Issued at {new Date(lastIssued.issuedAt).toLocaleString()}{!lastIssued.isOfficial && ' (placeholder template)'}.</p>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
+import CtaButton from './CtaButton';
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -282,7 +283,7 @@ function MaterialForm({ subjectId, materialType, editing, onDone, setError }) {
       <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={2} maxLength={200} /></label>
       <label>PDF file<input ref={fileRef} type="file" accept="application/pdf" required={!editing} /></label>
       {editing && <p className="forum-hint">Choosing a new file replaces the existing one; leave empty to keep it.</p>}
-      <button type="submit" className="mat-save-btn" disabled={busy}>{busy ? 'Saving…' : 'Save note'}</button>
+      <CtaButton type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save note'}</CtaButton>
     </form>
   );
 }
@@ -323,7 +324,7 @@ function PaperForm({ subjectId, editing, onDone, setError }) {
       <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={2} maxLength={200} placeholder="e.g. Model Paper 1" /></label>
       <label>PDF file<input ref={fileRef} type="file" accept="application/pdf" required={!editing} /></label>
       {editing && <p className="forum-hint">Choosing a new file replaces the existing one; leave empty to keep it.</p>}
-      <button type="submit" className="mat-save-btn" disabled={busy}>{busy ? 'Saving…' : 'Save paper'}</button>
+      <CtaButton type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save paper'}</CtaButton>
     </form>
   );
 }
