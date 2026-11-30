@@ -1,4 +1,5 @@
 import * as PDFKit from 'pdfkit';
+import { join } from 'path';
 
 export interface HallTicketSubjectRow {
   code: string;
@@ -18,7 +19,7 @@ export interface HallTicketData {
   semester: number;
   sessionName: string;
   subjects: HallTicketSubjectRow[];
-  backgroundImagePath: string | null; // reserved for future logo use
+  backgroundImagePath: string | null;
   isOfficial: boolean;
 }
 
@@ -32,6 +33,7 @@ const CW = MR - ML;     // content width  ≈ 535pt
 const INK  = '#111111';
 const RULE = '#2a2a2a';
 const DIM  = '#555555';
+const UNIVERSITY_LOGO = join(__dirname, 'assets', 'xyz-logo-128.png');
 
 // ─── Primitives ──────────────────────────────────────────────────────────────
 
@@ -123,28 +125,20 @@ export function renderHallTicketPdf(data: HallTicketData): Promise<Buffer> {
     const HDR_H = 62;
     box(doc, ML, y, CW, HDR_H);
 
-    // Logo circle — use uploaded logo image if available, else placeholder text
+    // Use a custom uploaded image when available; otherwise show the university crest.
     const logoX = ML + 12;
     const logoY = y + 8;
     const logoR = 22;
-    doc.circle(logoX + logoR, logoY + logoR, logoR).strokeColor(RULE).lineWidth(0.5).stroke();
+    let logoDrawn = false;
     if (data.backgroundImagePath) {
       try {
-        doc.save();
-        doc.circle(logoX + logoR, logoY + logoR, logoR).clip();
-        doc.image(data.backgroundImagePath, logoX, logoY, { width: logoR * 2, height: logoR * 2, cover: [logoR * 2, logoR * 2] });
-        doc.restore();
+        doc.image(data.backgroundImagePath, logoX, logoY, { fit: [logoR * 2, logoR * 2], align: 'center', valign: 'center' });
+        logoDrawn = true;
       } catch {
-        // If the image can't be loaded fall back to text placeholder silently
-        doc.font('Times-Bold').fontSize(8.5).fillColor(INK)
-          .text('XYZ', logoX, logoY + logoR - 5, { width: logoR * 2, align: 'center', lineBreak: false });
+        // An unavailable custom image falls back to the bundled university crest.
       }
-    } else {
-      doc.font('Times-Bold').fontSize(8.5).fillColor(INK)
-        .text('XYZ', logoX, logoY + logoR - 5, { width: logoR * 2, align: 'center', lineBreak: false });
-      doc.font('Times-Roman').fontSize(5).fillColor(DIM)
-        .text('★  ★  ★', logoX, logoY + logoR + 7, { width: logoR * 2, align: 'center', lineBreak: false });
     }
+    if (!logoDrawn) doc.image(UNIVERSITY_LOGO, logoX, logoY, { width: logoR * 2, height: logoR * 2 });
 
     // Title block
     const titleX = ML + 68;
