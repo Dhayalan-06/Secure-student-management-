@@ -9,7 +9,7 @@ import { CreateExamSessionDto } from './dto/create-exam-session.dto';
 
 // Matches exam_timetable.subject_code (e.g. "PH3151") against the real subjects.code,
 // which always ends with the same code (e.g. "IMP-D5-S1-PH3151" or "D5S1-PH3151").
-const SCHEDULE_JOIN = `
+export const SCHEDULE_JOIN = `
   FROM exam_timetable et
   JOIN departments d ON LOWER(d.name) = LOWER(et.department)
   JOIN subjects sub ON sub.department_id = d.id AND sub.semester = et.semester
@@ -28,7 +28,11 @@ export class HallticketService {
     return this.dataSource.query(
       `SELECT es.id, es.name, es.department_id AS "departmentId", d.name AS "departmentName", es.semester,
               es.created_at AS "createdAt",
-              (SELECT COUNT(*) ${SCHEDULE_JOIN} WHERE d.id = es.department_id AND et.semester = es.semester) AS "subjectCount"
+              CASE
+                WHEN (SELECT COUNT(*) FROM exam_session_subjects ess WHERE ess.exam_session_id = es.id) > 0
+                THEN (SELECT COUNT(*) FROM exam_session_subjects ess WHERE ess.exam_session_id = es.id)
+                ELSE (SELECT COUNT(*) ${SCHEDULE_JOIN} WHERE d.id = es.department_id AND et.semester = es.semester)
+              END AS "subjectCount"
        FROM exam_sessions es JOIN departments d ON d.id = es.department_id
        ORDER BY es.created_at DESC`,
     );
@@ -55,13 +59,29 @@ export class HallticketService {
     return session;
   }
 
-  // Read-only: the schedule always comes from exam_timetable, never from manual entry.
   async listSessionSubjects(sessionId: number) {
     const session = await this.requireSession(sessionId);
-    return this.scheduleFor(session.departmentId, session.semester);
+    return this.scheduleFor(sessionId, session.departmentId, session.semester);
   }
 
-  private async scheduleFor(departmentId: number, semester: number) {
+  // Returns the schedule for a session. When the session has explicit subjects in
+  // exam_session_subjects those take priority; otherwise falls back to the global
+  // exam_timetable keyed by department + semester (the original behaviour).
+  private async scheduleFor(sessionId: number, departmentId: number, semester: number) {
+    const explicit = await this.dataSource.query(
+      `SELECT sub.id AS "subjectId", sub.code, sub.name,
+              TO_CHAR(ess.exam_date, 'YYYY-MM-DD') AS "examDate",
+              ess.exam_time AS "examTime",
+              NULL AS venue
+       FROM exam_session_subjects ess
+       JOIN subjects sub ON sub.id = ess.subject_id
+       WHERE ess.exam_session_id = $1
+       ORDER BY ess.exam_date, sub.code`,
+      [sessionId],
+    );
+    if (explicit.length > 0) return explicit;
+
+    // Fallback: global timetable for this department and semester.
     return this.dataSource.query(
       `SELECT sub.id AS "subjectId", sub.code, sub.name,
               TO_CHAR(et.exam_date, 'YYYY-MM-DD') AS "examDate",
@@ -112,11 +132,13 @@ export class HallticketService {
       params.push(`%${search.trim()}%`);
       searchFilter = `AND (LOWER(st.name) LIKE LOWER($${params.length}) OR LOWER(st.registration_number) LIKE LOWER($${params.length}))`;
     }
+    // No row cap: the picker filters this list in the browser, so it needs the whole
+    // department-and-semester class (a cap of 50 used to hide everyone after the first 50 names).
     return this.dataSource.query(
       `SELECT st.id, st.name, st.registration_number AS "registrationNumber"
        FROM students st
        WHERE st.department_id = $1 AND st.current_semester = $2 ${searchFilter}
-       ORDER BY st.name LIMIT 50`,
+       ORDER BY st.name, st.id`,
       params,
     );
   }
@@ -137,7 +159,7 @@ export class HallticketService {
     if (!student.registrationNumber) {
       throw new BadRequestException('This student has no registration number assigned yet');
     }
-    const subjectRows = await this.scheduleFor(session.departmentId, session.semester);
+    const subjectRows = await this.scheduleFor(sessionId, session.departmentId, session.semester);
     const template = await this.activeTemplate();
     return {
       student,
@@ -222,7 +244,8 @@ export class HallticketService {
   private async hasPublishedPreviousResult(studentId: number, semester: number) {
     if (semester <= 1) return true;
     const [result] = await this.dataSource.query(
-      'SELECT 1 FROM semester_marks WHERE student_id = $1 AND sem_no = $2 AND published = TRUE LIMIT 1',
+      `SELECT 1 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+       WHERE sm.student_id = $1 AND sub.semester = $2 AND sm.published = TRUE LIMIT 1`,
       [studentId, semester - 1],
     );
     return Boolean(result);
