@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE, PageSizeControl, PageNavigation } from './TablePagin
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { DEPARTMENTS } from './departments';
+import StudentDashboard from './StudentDashboard';
 import './student-register.css';
 
 const blankStudent = { name: '', email: '', registrationNumber: '', department: '', age: '', currentSemester: 1 };
@@ -123,6 +124,8 @@ export default function StudentRegister({ role, onRecordsChanged }) {
         <h2 id="students-heading" tabIndex={-1}>{canEdit ? 'Student register' : 'My student record'}</h2>
         {admin && <button type="button" className="student-register__primary" disabled={busy} onClick={() => beginEdit(null)}>+ Add student</button>}
       </div>
+
+      {role === 'STUDENT' && <StudentDashboard />}
 
       {draft && canEdit && (
         <form ref={editor} onSubmit={save} className="student-register__editor">

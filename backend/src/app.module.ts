@@ -12,6 +12,7 @@ import { FeesModule } from './fees/fees.module';
 import { ResultsModule } from './results/results.module';
 import { MaterialsModule } from './materials/materials.module';
 import { HallticketModule } from './hallticket/hallticket.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { HallticketModule } from './hallticket/hallticket.module';
     ResultsModule,
     MaterialsModule,
     HallticketModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}
