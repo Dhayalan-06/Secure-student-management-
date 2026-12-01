@@ -30,6 +30,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
         username: config.get('DB_USERNAME', 'postgres'),
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_DATABASE', 'postgres'),
+        ssl: config.get('DB_SSL') === 'true',
         entities: [User, Student, Department, FeeTransaction],
         synchronize: false,
       }),

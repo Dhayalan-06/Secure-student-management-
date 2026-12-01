@@ -4,7 +4,7 @@ import { mkdirSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 export function uploadDir(...segments: string[]) {
-  const dir = join(process.cwd(), 'uploads', ...segments);
+  const dir = join(process.env.UPLOAD_DIR || join(process.cwd(), 'uploads'), ...segments);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
