@@ -30,7 +30,9 @@ import { DashboardModule } from './dashboard/dashboard.module';
         username: config.get('DB_USERNAME', 'postgres'),
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_DATABASE', 'postgres'),
-        ssl: config.get('DB_SSL') === 'true',
+        // Supabase's pooler presents a certificate signed by Supabase's own CA,
+        // which Node does not trust by default. The connection is still encrypted.
+        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
         entities: [User, Student, Department, FeeTransaction],
         synchronize: false,
       }),
