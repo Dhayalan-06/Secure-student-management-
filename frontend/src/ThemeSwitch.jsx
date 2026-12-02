@@ -31,6 +31,24 @@ export const ThemeSwitch = forwardRef(function ThemeSwitch({ isDark, onToggle, c
           <path className="auth-theme-star" d="M8.500 17Q8.500 19 10.500 19Q8.500 19 8.500 21Q8.500 19 6.500 19Q8.500 19 8.500 17Z" />
           <circle className="auth-theme-star" cx="15.500" cy="6" r=".8" />
         </svg>
+        <svg className="auth-theme-clouds" viewBox="0 0 26 26" focusable="false">
+          <g className="auth-theme-cloud">
+            <g className="auth-theme-cloud__drift">
+              <circle cx="14" cy="16" r="3.600" />
+              <circle cx="18.800" cy="17.200" r="2.600" />
+              <circle cx="10.400" cy="17.400" r="2.300" />
+              <rect x="10.400" y="17.400" width="8.400" height="2.400" />
+            </g>
+          </g>
+          <g className="auth-theme-cloud">
+            <g className="auth-theme-cloud__drift">
+              <circle cx="7.500" cy="8" r="2.200" />
+              <circle cx="10.600" cy="8.600" r="1.700" />
+              <circle cx="5" cy="8.900" r="1.400" />
+              <rect x="5" y="8.900" width="5.600" height="1.400" />
+            </g>
+          </g>
+        </svg>
         <span className="auth-theme-orb">
           <svg className="auth-theme-icon auth-theme-icon--sun" viewBox="0 0 24 24" focusable="false">
             <circle cx="12" cy="12" r="4.300" fill="currentColor" />

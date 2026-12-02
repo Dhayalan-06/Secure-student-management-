@@ -1364,8 +1364,39 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent-strong)
   0%, 100% { opacity: 1; }
   50% { opacity: .35; }
 }
+/* Clouds fill the empty side of the track in light mode and drift away as the moon arrives */
+.auth-theme-clouds {
+  position: absolute;
+  inset: 0 4px 0 auto;
+  height: 100%;
+  aspect-ratio: 1;
+  fill: #fff;
+  filter: drop-shadow(0 1px 1px rgb(150 70 50 / .28));
+  pointer-events: none;
+}
+.auth-theme-cloud {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 420ms var(--ease-spring), opacity 220ms var(--ease-out);
+  transition-delay: 180ms;
+}
+.auth-theme-cloud:nth-child(2) { transition-delay: 260ms; }
+.auth-theme-cloud__drift {
+  animation: theme-cloud-drift 6s ease-in-out infinite alternate;
+}
+.auth-theme-cloud:nth-child(2) .auth-theme-cloud__drift { animation-duration: 8s; animation-direction: alternate-reverse; }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-cloud {
+  opacity: 0;
+  transform: translateX(10px) scale(.5);
+  transition-delay: 0ms;
+}
+@keyframes theme-cloud-drift {
+  from { transform: translateX(-1.2px); }
+  to { transform: translateX(1.2px); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .auth-theme-icon, .auth-theme-star { transition: none; }
+  .auth-theme-icon, .auth-theme-star, .auth-theme-cloud { transition: none; }
+  .auth-theme-cloud__drift { animation: none; }
   .auth-theme-control input:checked + .auth-theme-track .auth-theme-star { animation: none; }
 }
 
