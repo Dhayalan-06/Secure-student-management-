@@ -3,13 +3,12 @@ import {
   StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../users/user.entity';
-import { diskStorageFor, hallTicketImageFilter } from '../common/storage/file-storage';
+import { hallTicketImageFilter, readStoredFile, uploadStorage } from '../common/storage/file-storage';
 import { HallticketService } from './hallticket.service';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
 import { IssueTicketDto } from './dto/issue-ticket.dto';
@@ -68,7 +67,7 @@ export class HallticketController {
   @Post('template')
   @Roles(UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file', {
-    storage: diskStorageFor('hall-ticket-templates'),
+    storage: uploadStorage,
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: hallTicketImageFilter,
   }))
@@ -122,6 +121,6 @@ export class HallticketController {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${mode === 'download' ? 'attachment' : 'inline'}; filename="${filename}"`,
     });
-    return new StreamableFile(createReadStream(ticket.filePath));
+    return new StreamableFile(await readStoredFile(ticket.filePath));
   }
 }

@@ -3,13 +3,12 @@ import {
   Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../users/user.entity';
-import { diskStorageFor, pdfOnlyFilter } from '../common/storage/file-storage';
+import { pdfOnlyFilter, readStoredFile, uploadStorage } from '../common/storage/file-storage';
 import { MaterialsService } from './materials.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
@@ -49,7 +48,7 @@ export class MaterialsController {
   @Post()
   @Roles(UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file', {
-    storage: diskStorageFor('materials'),
+    storage: uploadStorage,
     limits: { fileSize: MAX_FILE_SIZE },
     fileFilter: pdfOnlyFilter,
   }))
@@ -61,7 +60,7 @@ export class MaterialsController {
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file', {
-    storage: diskStorageFor('materials'),
+    storage: uploadStorage,
     limits: { fileSize: MAX_FILE_SIZE },
     fileFilter: pdfOnlyFilter,
   }))
@@ -88,6 +87,6 @@ export class MaterialsController {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${mode === 'download' ? 'attachment' : 'inline'}; filename="${encodeURIComponent(material.originalFilename)}"`,
     });
-    return new StreamableFile(createReadStream(material.filePath));
+    return new StreamableFile(await readStoredFile(material.filePath));
   }
 }

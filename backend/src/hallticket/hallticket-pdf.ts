@@ -19,7 +19,8 @@ export interface HallTicketData {
   semester: number;
   sessionName: string;
   subjects: HallTicketSubjectRow[];
-  backgroundImagePath: string | null;
+  /** Bytes of the uploaded template image, when one is configured. */
+  backgroundImage: Buffer | null;
   isOfficial: boolean;
 }
 
@@ -130,9 +131,9 @@ export function renderHallTicketPdf(data: HallTicketData): Promise<Buffer> {
     const logoY = y + 8;
     const logoR = 22;
     let logoDrawn = false;
-    if (data.backgroundImagePath) {
+    if (data.backgroundImage) {
       try {
-        doc.image(data.backgroundImagePath, logoX, logoY, { fit: [logoR * 2, logoR * 2], align: 'center', valign: 'center' });
+        doc.image(data.backgroundImage, logoX, logoY, { fit: [logoR * 2, logoR * 2], align: 'center', valign: 'center' });
         logoDrawn = true;
       } catch {
         // An unavailable custom image falls back to the bundled university crest.

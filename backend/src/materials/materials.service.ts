@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { unlink } from 'fs/promises';
+import { removeStoredFile, saveUpload } from '../common/storage/file-storage';
 import { UserRole } from '../users/user.entity';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
@@ -98,12 +98,13 @@ export class MaterialsService {
 
   async create(user: any, dto: CreateMaterialDto, file: Express.Multer.File) {
     await this.subjectWithAccessCheckForAdmin(dto.subjectId);
+    const filePath = await saveUpload('materials', file);
     const [row] = await this.dataSource.query(
       `INSERT INTO course_materials (subject_id, material_type, title, paper_label, file_path, original_filename, uploaded_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, subject_id AS "subjectId", material_type AS "materialType", title,
          paper_label AS "paperLabel", original_filename AS "originalFilename", created_at AS "createdAt"`,
-      [dto.subjectId, dto.materialType, dto.title.trim(), dto.paperLabel?.trim() || null, file.path, file.originalname, user.id],
+      [dto.subjectId, dto.materialType, dto.title.trim(), dto.paperLabel?.trim() || null, filePath, file.originalname, user.id],
     );
     return row;
   }
@@ -129,7 +130,7 @@ export class MaterialsService {
     const existing = await this.materialRow(id);
     const title = dto.title?.trim() ?? existing.title;
     const paperLabel = dto.paperLabel !== undefined ? dto.paperLabel.trim() || null : existing.paperLabel;
-    const filePath = file ? file.path : existing.filePath;
+    const filePath = file ? await saveUpload('materials', file) : existing.filePath;
     const originalFilename = file ? file.originalname : existing.originalFilename;
     const [row] = await this.dataSource.query(
       `UPDATE course_materials SET title = $2, paper_label = $3, file_path = $4, original_filename = $5, updated_at = NOW()
@@ -139,7 +140,7 @@ export class MaterialsService {
       [id, title, paperLabel, filePath, originalFilename],
     );
     if (file && existing.filePath && existing.filePath !== filePath) {
-      await unlink(existing.filePath).catch(() => undefined);
+      await removeStoredFile(existing.filePath);
     }
     return row;
   }
@@ -147,7 +148,7 @@ export class MaterialsService {
   async remove(id: number) {
     const existing = await this.materialRow(id);
     await this.dataSource.query('DELETE FROM course_materials WHERE id = $1', [id]);
-    await unlink(existing.filePath).catch(() => undefined);
+    await removeStoredFile(existing.filePath);
     return { message: 'Material deleted' };
   }
 

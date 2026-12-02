@@ -1,9 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { unlink, writeFile } from 'fs/promises';
-import { extname, join } from 'path';
+import { extname } from 'path';
 import { UserRole } from '../users/user.entity';
-import { uploadDir } from '../common/storage/file-storage';
+import { readStoredFile, removeStoredFile, saveFile, saveUpload } from '../common/storage/file-storage';
 import { renderHallTicketPdf } from './hallticket-pdf';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
 
@@ -107,11 +106,12 @@ export class HallticketService {
   }
 
   async uploadTemplate(user: any, file: Express.Multer.File) {
+    const filePath = await saveUpload('hall-ticket-templates', file);
     const [row] = await this.dataSource.query(
       `INSERT INTO hall_ticket_templates (file_path, original_filename, is_official, uploaded_by)
        VALUES ($1, $2, TRUE, $3)
        RETURNING id, original_filename AS "originalFilename", is_official AS "isOfficial", created_at AS "createdAt"`,
-      [file.path, file.originalname, user.id],
+      [filePath, file.originalname, user.id],
     );
     return row;
   }
@@ -161,6 +161,8 @@ export class HallticketService {
     }
     const subjectRows = await this.scheduleFor(sessionId, session.departmentId, session.semester);
     const template = await this.activeTemplate();
+    // A template whose file has gone missing falls back to the bundled crest.
+    const backgroundImage = template ? await readStoredFile(template.filePath).catch(() => null) : null;
     return {
       student,
       session,
@@ -179,7 +181,7 @@ export class HallticketService {
           venue: row.venue,
           semester: session.semester,
         })),
-        backgroundImagePath: template?.filePath ?? null,
+        backgroundImage,
         isOfficial: Boolean(template?.isOfficial),
       },
     };
@@ -201,8 +203,7 @@ export class HallticketService {
       [studentId, sessionId],
     );
     const filename = `${Date.now()}-${studentId}-${sessionId}.pdf`;
-    const filePath = join(uploadDir('hall-tickets'), filename);
-    await writeFile(filePath, buffer);
+    const filePath = await saveFile('hall-tickets', filename, buffer, 'application/pdf');
     const [row] = await this.dataSource.query(
       `INSERT INTO hall_tickets (student_id, exam_session_id, file_path, is_official, issued_by)
        VALUES ($1, $2, $3, $4, $5)
@@ -213,7 +214,7 @@ export class HallticketService {
       [studentId, sessionId, filePath, data.isOfficial, user.id],
     );
     if (existing?.filePath && existing.filePath !== filePath) {
-      await unlink(existing.filePath).catch(() => undefined);
+      await removeStoredFile(existing.filePath);
     }
     return row;
   }

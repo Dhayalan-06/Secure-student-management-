@@ -35,6 +35,15 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Uploaded PDFs live in Supabase Storage; the free instance's disk is wiped on restart.
+      - key: FILE_STORAGE
+        value: supabase
+      - key: SUPABASE_URL
+        value: https://llrdxenhffscuahpwcja.supabase.co
+      - key: SUPABASE_STORAGE_BUCKET
+        value: uploads
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
 
   - type: web
     name: secure-student-management-frontend
