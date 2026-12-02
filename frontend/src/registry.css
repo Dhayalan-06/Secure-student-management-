@@ -506,8 +506,7 @@
   .registry-cover { min-height: 200px; border-radius: var(--radius-lg); }
   .registry-theme-switch .auth-theme-track { width: 52px; height: 26px; }
   .registry-theme-switch .auth-theme-orb { width: 20px; height: 20px; }
-  [data-theme="dark"] .registry-theme-switch .auth-theme-orb,
-  .registry-theme-switch input:checked + .auth-theme-track .auth-theme-orb { transform: translateX(26px); }
+  .registry-theme-switch.auth-theme-control input:checked + .auth-theme-track .auth-theme-orb { transform: translateX(26px); }
 }
 @media (max-width: 540px) {
   .registry-metric { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .15rem .6rem; padding-block: .8rem; }

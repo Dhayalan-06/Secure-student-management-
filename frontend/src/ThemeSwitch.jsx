@@ -25,7 +25,24 @@ export const ThemeSwitch = forwardRef(function ThemeSwitch({ isDark, onToggle, c
         onChange={onToggle}
       />
       <span className="auth-theme-track" aria-hidden="true">
-        <span className="auth-theme-orb" />
+        <svg className="auth-theme-stars" viewBox="0 0 26 26" focusable="false">
+          <path className="auth-theme-star" d="M7 4.5Q7 8 10.5 8Q7 8 7 11.500Q7 8 3.500 8Q7 8 7 4.500Z" />
+          <path className="auth-theme-star" d="M17 12Q17 14.500 19.500 14.500Q17 14.500 17 17Q17 14.500 14.500 14.500Q17 14.500 17 12Z" />
+          <path className="auth-theme-star" d="M8.500 17Q8.500 19 10.500 19Q8.500 19 8.500 21Q8.500 19 6.500 19Q8.500 19 8.500 17Z" />
+          <circle className="auth-theme-star" cx="15.500" cy="6" r=".8" />
+        </svg>
+        <span className="auth-theme-orb">
+          <svg className="auth-theme-icon auth-theme-icon--sun" viewBox="0 0 24 24" focusable="false">
+            <circle cx="12" cy="12" r="4.300" fill="currentColor" />
+            <path
+              d="M12 2.500v2.800M12 18.700v2.800M2.500 12h2.800M18.700 12h2.800M5.300 5.300l2 2M16.700 16.700l2 2M5.300 18.700l2-2M16.700 7.300l2-2"
+              fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            />
+          </svg>
+          <svg className="auth-theme-icon auth-theme-icon--moon" viewBox="0 0 24 24" focusable="false">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="currentColor" />
+          </svg>
+        </span>
       </span>
     </label>
   );

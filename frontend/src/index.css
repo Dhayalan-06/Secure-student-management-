@@ -1319,6 +1319,56 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent-strong)
 .auth-theme-control input:checked + .auth-theme-track { border-color: var(--neu-edge); background: color-mix(in srgb, var(--accent) 30%, var(--raised)); box-shadow: var(--neu-inset-sm); }
 .auth-theme-control input:checked + .auth-theme-track .auth-theme-orb { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 50%, #fff), var(--accent)); box-shadow: 2px 2px 5px var(--neu-lo), -1px -1px 3px var(--neu-hi); }
 
+/* Toggle icons: sun on the knob in light mode; moon on the knob plus stars in the track in dark mode */
+.auth-theme-orb { display: grid; place-items: center; }
+.auth-theme-icon {
+  grid-area: 1 / 1;
+  width: 66%;
+  height: 66%;
+  transition: transform 420ms var(--ease-spring), opacity 200ms var(--ease-out);
+}
+.auth-theme-icon--sun { color: color-mix(in srgb, var(--amber) 78%, #b4541c); }
+.auth-theme-icon--moon { width: 60%; height: 60%; color: #2b1518; opacity: 0; transform: rotate(-70deg) scale(.4); }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-icon--sun { opacity: 0; transform: rotate(90deg) scale(.4); }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-icon--moon { opacity: 1; transform: none; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .auth-theme-control:hover input:not(:checked) + .auth-theme-track .auth-theme-icon--sun { transform: rotate(45deg); }
+  .auth-theme-control:hover input:checked + .auth-theme-track .auth-theme-icon--moon { transform: rotate(-14deg); }
+}
+
+.auth-theme-stars {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  height: 100%;
+  aspect-ratio: 1;
+  fill: #ffe9dc;
+  pointer-events: none;
+}
+.auth-theme-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  transform: scale(0) rotate(-45deg);
+  transition: transform 360ms var(--ease-spring), opacity 180ms var(--ease-out);
+}
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-star {
+  opacity: 1;
+  transform: none;
+  animation: theme-star-twinkle 3.2s ease-in-out 600ms infinite;
+}
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-star:nth-child(1) { transition-delay: 120ms; }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-star:nth-child(2) { transition-delay: 200ms; animation-delay: 1.4s; }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-star:nth-child(3) { transition-delay: 280ms; animation-delay: 2.1s; }
+.auth-theme-control input:checked + .auth-theme-track .auth-theme-star:nth-child(4) { transition-delay: 340ms; animation-delay: 2.7s; }
+@keyframes theme-star-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-theme-icon, .auth-theme-star { transition: none; }
+  .auth-theme-control input:checked + .auth-theme-track .auth-theme-star { animation: none; }
+}
+
 /* Login: keep the glass and shine, add the sculpted lift and press */
 .glass-cta, :root[data-theme="dark"] .glass-cta { box-shadow: var(--neu-raised), inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -2px 5px rgb(120 50 30 / .18); }
 .glass-cta:enabled:is(:hover, :focus-visible) { box-shadow: var(--neu-raised), inset 0 1px 0 rgb(255 255 255 / .5), 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent); }
