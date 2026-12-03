@@ -99,368 +99,257 @@ function StudentHallticket() {
 function AdminHallticket() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [sessions, setSessions] = useState([]);
-  const [sessionsRevision, setSessionsRevision] = useState(0);
-  const [selectedSessionId, setSelectedSessionId] = useState('');
-
-  useEffect(() => {
-    api.get('/hallticket/sessions').then(({ data }) => setSessions(data)).catch((e) => setError(errorMessage(e, 'Could not load exam sessions')));
-  }, [sessionsRevision]);
-
-  const selectedSession = sessions.find((s) => String(s.id) === selectedSessionId);
 
   return (
     <>
       {message && <p role="status" className="forum-notice">{message}</p>}
       {error && <p role="alert" className="forum-error">{error}</p>}
-      <StudentSemesterManager setError={setError} setMessage={setMessage} />
-      <ExamSessionManager
-        sessions={sessions}
-        selectedSessionId={selectedSessionId}
-        onSelect={setSelectedSessionId}
-        onCreated={() => setSessionsRevision((v) => v + 1)}
-        setError={setError} setMessage={setMessage}
-      />
-      {selectedSession && (
-        <SessionSubjects session={selectedSession} setError={setError} setMessage={setMessage} />
+      <BatchIssuePanel setError={setError} setMessage={setMessage} />
+    </>
+  );
+}
+
+
+function BatchIssuePanel({ setError, setMessage }) {
+  const [departments, setDepartments] = useState([]);
+  const [deptId, setDeptId] = useState('');
+  const [semester, setSemester] = useState('');
+  const [search, setSearch] = useState('');
+  const [students, setStudents] = useState([]);
+  const [studentsStatus, setStudentsStatus] = useState('idle'); // idle | loading | ready | error
+  const [studentsError, setStudentsError] = useState('');
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const [sessions, setSessions] = useState([]);
+  const [loadErrors, setLoadErrors] = useState({ departments: '', sessions: '' });
+  const debounceRef = useRef(null);
+
+  function loadDepartments() {
+    setLoadErrors((e) => ({ ...e, departments: '' }));
+    api.get('/hallticket/departments')
+      .then(({ data }) => setDepartments(Array.isArray(data) ? data : []))
+      .catch((e) => setLoadErrors((prev) => ({ ...prev, departments: errorMessage(e, 'Could not load departments.') })));
+  }
+  function loadSessions() {
+    setLoadErrors((e) => ({ ...e, sessions: '' }));
+    api.get('/hallticket/sessions')
+      .then(({ data }) => setSessions(Array.isArray(data) ? data : []))
+      .catch((e) => setLoadErrors((prev) => ({ ...prev, sessions: errorMessage(e, 'Could not load past exam batches.') })));
+  }
+  useEffect(() => { loadDepartments(); loadSessions(); }, []);
+
+  function fetchStudents(dept, sem, q) {
+    if (!dept || !sem) { setStudents([]); setStudentsStatus('idle'); setStudentsError(''); return; }
+    setStudentsStatus('loading');
+    setStudentsError('');
+    const params = { departmentId: dept, semester: sem };
+    if (q) params.search = q;
+    api.get('/hallticket/students', { params })
+      .then(({ data }) => { setStudents(Array.isArray(data) ? data : []); setStudentsStatus('ready'); })
+      .catch((e) => { setStudentsStatus('error'); setStudentsError(errorMessage(e, 'Could not load students.')); });
+  }
+
+  // Auto-load on scope change
+  useEffect(() => {
+    setSearch('');
+    setSelectedIds(new Set());
+    setResult(null);
+    fetchStudents(deptId, semester, '');
+  }, [deptId, semester]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handleSearch(val) {
+    setSearch(val);
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => fetchStudents(deptId, semester, val.trim()), 300);
+  }
+
+  const allChecked = students.length > 0 && students.every((s) => selectedIds.has(s.id));
+
+  function toggleAll() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allChecked) students.forEach((s) => next.delete(s.id));
+      else students.forEach((s) => next.add(s.id));
+      return next;
+    });
+  }
+  function toggleOne(id) {
+    setSelectedIds((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  }
+
+  async function handleIssue(e) {
+    e.preventDefault();
+    if (!deptId || !semester || !selectedIds.size) return;
+    setBusy(true); setError(''); setResult(null); setMessage(''); setSkipOpen(false);
+    try {
+      const { data } = await api.post('/hallticket/batch-issue', {
+        departmentId: Number(deptId),
+        semester: Number(semester),
+        studentIds: [...selectedIds],
+      });
+      setResult(data);
+      setMessage(`Issued ${data.issued} hall ticket${data.issued !== 1 ? 's' : ''} as "${data.sessionName}".`);
+      setSelectedIds(new Set());
+      loadSessions();
+    } catch (e2) {
+      setError(errorMessage(e2, 'Could not issue hall tickets'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const deptName = departments.find((d) => String(d.id) === deptId)?.name ?? '';
+
+  return (
+    <>
+      <section className="forum-section" aria-label="Issue hall tickets">
+        <h3>Issue Hall Tickets</h3>
+        <p className="forum-hint">Select a department and semester — students load automatically. Tick who to include, then issue.</p>
+        {loadErrors.departments && (
+          <p role="alert" className="forum-error">{loadErrors.departments}{' '}
+            <button type="button" className="forum-link-btn" onClick={loadDepartments}>Try again</button></p>
+        )}
+        <form className="forum-form" onSubmit={handleIssue}>
+          <label>Department
+            <select value={deptId} onChange={(e) => setDeptId(e.target.value)} required>
+              <option value="">Select department</option>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </label>
+          <label>Semester
+            <select value={semester} onChange={(e) => setSemester(e.target.value)} required>
+              <option value="">Select semester</option>
+              {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
+            </select>
+          </label>
+
+          {deptId && semester && (
+            <div className="ht-picker" style={{ gridColumn: '1 / -1' }}>
+              {/* Search bar */}
+              <div className="ht-live-search" style={{ marginBottom: '0.5rem' }}>
+                <input
+                  value={search}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  placeholder="Search by name or registration number…"
+                  className="ht-live-input"
+                  autoComplete="off"
+                  aria-label="Filter students"
+                />
+                {studentsStatus === 'loading' && (
+                  <svg className="ht-spin ht-search-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" opacity=".25"/><path d="M12 2a10 10 0 0 1 10 10"/>
+                  </svg>
+                )}
+              </div>
+
+              {studentsStatus === 'error' && (
+                <p role="alert" className="forum-error">{studentsError}{' '}
+                  <button type="button" className="forum-link-btn" onClick={() => fetchStudents(deptId, semester, search.trim())}>Try again</button></p>
+              )}
+
+              {/* Student table */}
+              {studentsStatus === 'ready' && students.length === 0 && (
+                <p className="forum-hint">
+                  {search.trim() ? `No students match "${search}" in ${deptName} Sem ${semester}.` : `No students found for ${deptName} Sem ${semester}.`}
+                </p>
+              )}
+              {studentsStatus === 'ready' && students.length > 0 && (
+                <div className="ht-student-table-wrap">
+                  <table className="ht-student-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Reg. No.</th>
+                        <th style={{ width: 90 }}>
+                          <button type="button" className="forum-link-btn" onClick={toggleAll}>
+                            {allChecked ? 'Remove all' : 'Add all'}
+                          </button>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((s) => {
+                        const added = selectedIds.has(s.id);
+                        return (
+                          <tr key={s.id} className={added ? 'ht-row-selected' : ''}>
+                            <td>{s.name}</td>
+                            <td className="ht-semester-meta">{s.registrationNumber || '—'}</td>
+                            <td>
+                              {added ? (
+                                <button type="button" className="ht-remove-btn" onClick={() => toggleOne(s.id)} aria-label={`Remove ${s.name}`}>
+                                  <svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg>
+                                  Remove
+                                </button>
+                              ) : (
+                                <button type="button" className="ht-add-btn" onClick={() => toggleOne(s.id)} aria-label={`Add ${s.name}`}>
+                                  <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+                                  Add
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <p className="forum-hint" style={{ marginTop: '0.4rem' }}>
+                    {selectedIds.size} of {students.length} selected{search.trim() ? ' (filtered view)' : ''}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <CtaButton type="submit" disabled={busy || !deptId || !semester || !selectedIds.size}>
+            {busy ? 'Issuing…' : `Issue ${selectedIds.size > 0 ? selectedIds.size + ' ' : ''}Hallticket${selectedIds.size !== 1 ? 's' : ''}`}
+          </CtaButton>
+        </form>
+
+        {result && (
+          <div className="forum-notice">
+            <span>✓ {result.issued} issued as &ldquo;{result.sessionName}&rdquo;</span>
+            {result.skipped.length > 0 && (
+              <>
+                <span> · {result.skipped.length} skipped</span>
+                <button type="button" className="forum-link-btn" onClick={() => setSkipOpen((v) => !v)}>
+                  {skipOpen ? 'hide' : 'show reasons'}
+                </button>
+                {skipOpen && (
+                  <ul className="forum-skip-list">
+                    {result.skipped.map((s, i) => (
+                      <li key={i}><strong>{s.name}</strong> — {s.reason}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {loadErrors.sessions && (
+        <section className="forum-section" aria-label="Past batches">
+          <p role="alert" className="forum-error">{loadErrors.sessions}{' '}
+            <button type="button" className="forum-link-btn" onClick={loadSessions}>Try again</button></p>
+        </section>
       )}
-      {selectedSession && (
-        <IssueTicket session={selectedSession} setError={setError} setMessage={setMessage} />
+      {sessions.length > 0 && (
+        <section className="forum-section" aria-label="Past batches">
+          <h3>Past batches</h3>
+          <ul className="forum-list">
+            {sessions.map((s) => (
+              <li key={s.id}>
+                <span className="forum-list-title">{s.name} · {s.subjectCount} subject{Number(s.subjectCount) !== 1 ? 's' : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
 }
 
 
-function StudentSemesterManager({ setError, setMessage }) {
-  const [search, setSearch] = useState('');
-  const [results, setResults] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const [busyId, setBusyId] = useState(null);
-  const debounceRef = useRef(null);
 
-  function doSearch(term) {
-    if (!term.trim()) { setResults(null); return; }
-    setSearching(true);
-    api.get('/students', { params: { page: 1, limit: 20, search: term } })
-      .then(({ data }) => setResults(Array.isArray(data?.data) ? data.data : []))
-      .catch((e) => setError(errorMessage(e, 'Could not search students')))
-      .finally(() => setSearching(false));
-  }
-
-  function handleChange(e) {
-    const val = e.target.value;
-    setSearch(val);
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => doSearch(val), 350);
-  }
-
-  async function saveSemester(student, value) {
-    setBusyId(student.id); setError('');
-    try {
-      await api.patch(`/students/${student.id}`, { currentSemester: Number(value) });
-      setResults((cur) => cur.map((s) => s.id === student.id ? { ...s, currentSemester: Number(value) } : s));
-      setMessage(`Updated ${student.name}'s semester.`);
-    } catch (e2) { setError(errorMessage(e2, 'Could not update semester')); }
-    finally { setBusyId(null); }
-  }
-
-  return (
-    <section className="forum-section" aria-label="Student semester">
-      <h3>Student semester</h3>
-      <p className="forum-hint">Material Forum and hall-ticket issuance both use a student&rsquo;s current semester. Type to find a student instantly.</p>
-      <div className="ht-live-search">
-        <input
-          value={search}
-          onChange={handleChange}
-          placeholder="Search by name or registration number…"
-          className="ht-live-input"
-          aria-label="Search students"
-          autoComplete="off"
-        />
-        {searching && (
-          <svg className="ht-spin ht-search-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-            <circle cx="12" cy="12" r="10" opacity=".25"/><path d="M12 2a10 10 0 0 1 10 10"/>
-          </svg>
-        )}
-      </div>
-      {results !== null && !searching && results.length === 0 && (
-        <p className="forum-hint">No students found for &ldquo;{search}&rdquo;.</p>
-      )}
-      {results && results.length > 0 && (
-        <ul className="forum-list ht-semester-list">
-          {results.map((student) => (
-            <li key={student.id} className="ht-semester-row">
-              <div className="ht-semester-info">
-                <span className="ht-semester-name">{student.name}</span>
-                <span className="ht-semester-meta">{student.registrationNumber || 'no reg. no.'} · {student.department}</span>
-              </div>
-              <select
-                className="ht-semester-select"
-                defaultValue={student.currentSemester || 1}
-                disabled={busyId === student.id}
-                onChange={(e) => saveSemester(student, e.target.value)}
-                aria-label={`Semester for ${student.name}`}
-              >
-                {SEMESTERS.map((n) => <option key={n} value={n}>Sem {n}</option>)}
-              </select>
-            </li>
-          ))}
-        </ul>
-      )}
-      {results === null && !search && (
-        <p className="forum-hint">Start typing to search a student.</p>
-      )}
-    </section>
-  );
-}
-
-function ExamSessionManager({ sessions, selectedSessionId, onSelect, onCreated, setError, setMessage }) {
-  const [departments, setDepartments] = useState([]);
-  const [name, setName] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [semester, setSemester] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => { api.get('/hallticket/departments').then(({ data }) => setDepartments(data)).catch(() => {}); }, []);
-
-  async function create(e) {
-    e.preventDefault();
-    setBusy(true); setError('');
-    try {
-      const { data } = await api.post('/hallticket/sessions', { name: name.trim(), departmentId: Number(departmentId), semester: Number(semester) });
-      setMessage('Exam session created.');
-      setName(''); setDepartmentId(''); setSemester('');
-      onCreated();
-      onSelect(String(data.id));
-    } catch (e2) { setError(errorMessage(e2, 'Could not create exam session')); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <section className="forum-section" aria-label="Exam sessions">
-      <h3>Exam sessions</h3>
-      <form className="forum-form" onSubmit={create}>
-        <label>Session name<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={150} placeholder="e.g. Nov 2026 Semester 4 CSE Exams" /></label>
-        <label>Department
-          <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} required>
-            <option value="">Select department</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-        <label>Semester
-          <select value={semester} onChange={(e) => setSemester(e.target.value)} required>
-            <option value="">Select semester</option>
-            {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
-          </select>
-        </label>
-        <CtaButton type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create session'}</CtaButton>
-      </form>
-      {sessions.length > 0 && (
-        <ul className="forum-list">
-          {sessions.map((s) => (
-            <li key={s.id}>
-              <span className="forum-list-title">{s.name} · {s.departmentName} · Semester {s.semester} · {s.subjectCount} subject(s)</span>
-              <span className="forum-list-actions">
-                <button type="button" onClick={() => onSelect(String(s.id))} aria-current={String(s.id) === selectedSessionId ? 'true' : undefined}>
-                  {String(s.id) === selectedSessionId ? 'Selected' : 'Manage'}
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function SessionSubjects({ session, setError }) {
-  const [schedule, setSchedule] = useState(null);
-
-  useEffect(() => {
-    setSchedule(null);
-    api.get(`/hallticket/sessions/${session.id}/subjects`)
-      .then(({ data }) => setSchedule(data))
-      .catch((e) => { setError(errorMessage(e, 'Could not load the exam schedule')); setSchedule([]); });
-  }, [session.id]);
-
-  return (
-    <section className="forum-section" aria-label="Exam schedule">
-      <h3>Exam schedule for {session.name}</h3>
-      <p className="forum-hint">Pulled automatically from the exam timetable for this department and semester — nothing to enter here.</p>
-      {schedule === null && <p className="forum-hint">Loading…</p>}
-      {schedule?.length === 0 && (
-        <p className="forum-empty">No exam timetable entries were found for this department and semester yet. Add them to the exam timetable before issuing tickets.</p>
-      )}
-      {schedule && schedule.length > 0 && (
-        <ul className="forum-list">
-          {schedule.map((m) => (
-            <li key={m.subjectId}>
-              <span className="forum-list-title">{m.code} — {m.name} · {m.examDate} {m.examTime ? `· ${m.examTime}` : ''}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function IssueTicket({ session, setError, setMessage }) {
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [studentId, setStudentId] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [lastIssued, setLastIssued] = useState(null);
-
-  useEffect(() => {
-    setStudentId('');
-    setLoading(true);
-    api.get('/hallticket/students', { params: { departmentId: session.departmentId, semester: session.semester } })
-      .then(({ data }) => { setStudents(data); setLoading(false); })
-      .catch((e) => { setError(errorMessage(e, 'Could not load students for this session')); setLoading(false); });
-  }, [session.id]);
-
-  async function preview() {
-    if (!studentId) return;
-    setError('');
-    try {
-      const { data } = await api.get('/hallticket/preview', { params: { sessionId: session.id, studentId }, responseType: 'blob' });
-      const url = URL.createObjectURL(data);
-      window.open(url, '_blank', 'noopener');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (e2) { setError(errorMessage(e2, 'Could not preview this hall ticket')); }
-  }
-
-  const selectedStudent = students.find((s) => String(s.id) === studentId);
-  const hasSubjects = Number(session.subjectCount) > 0;
-  const hasRegistrationNumber = Boolean(selectedStudent?.registrationNumber);
-  const issueBlockedReason = !studentId ? null
-    : !hasSubjects ? 'Add at least one subject with an exam date before issuing.'
-    : !hasRegistrationNumber ? 'This student has no registration number assigned yet.'
-    : null;
-
-  async function issue() {
-    if (!studentId || issueBlockedReason) return;
-    setBusy(true); setError('');
-    try {
-      const { data } = await api.post('/hallticket/issue', { sessionId: session.id, studentId: Number(studentId) });
-      setLastIssued({ studentId, ...data });
-      setMessage('Hall ticket issued.');
-    } catch (e2) { setError(errorMessage(e2, 'Could not issue this hall ticket')); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <section className="forum-section" aria-label="Issue hall ticket">
-      <h3>Issue a hall ticket</h3>
-      {!loading && !students.length && (
-        <p className="forum-hint">No students found for this department and semester. Set a student&rsquo;s semester in the section above first.</p>
-      )}
-      <HtStudentCombobox students={students} loading={loading} value={studentId} onChange={setStudentId} />
-      {issueBlockedReason && <p className="forum-draft-banner">{issueBlockedReason}</p>}
-      <div className="forum-paper-actions">
-        <button type="button" onClick={preview} disabled={!studentId}>Preview</button>
-        <CtaButton onClick={issue} disabled={!studentId || busy || Boolean(issueBlockedReason)}>
-          {busy ? 'Issuing…' : 'Issue ticket'}
-        </CtaButton>
-      </div>
-      {lastIssued && String(lastIssued.studentId) === studentId && (
-        <p className="forum-notice">Issued at {new Date(lastIssued.issuedAt).toLocaleString()}{!lastIssued.isOfficial && ' (placeholder template)'}.</p>
-      )}
-    </section>
-  );
-}
-
-function HtStudentCombobox({ students, loading, value, onChange, placeholder = 'Search or pick a student…' }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef(null);
-
-  const selected = students.find((s) => String(s.id) === String(value));
-  const q = query.trim().toLowerCase();
-  const matches = q
-    ? students.filter((s) =>
-        (s.name || '').toLowerCase().includes(q) ||
-        (s.registrationNumber || '').toLowerCase().includes(q)
-      )
-    : students;
-
-  function choose(s) {
-    onChange(String(s.id));
-    setQuery('');
-    setOpen(false);
-    setActiveIndex(0);
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Escape') { setOpen(false); setQuery(''); }
-    else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (!open) { setOpen(true); setActiveIndex(0); }
-      else setActiveIndex((i) => Math.min(i + 1, matches.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter' && open && matches[activeIndex]) {
-      e.preventDefault();
-      choose(matches[activeIndex]);
-    }
-  }
-
-  const displayValue = open ? query
-    : selected ? `${selected.name}${selected.registrationNumber ? '  ·  ' + selected.registrationNumber : ''}`
-    : '';
-
-  return (
-    <div
-      className="ht-combobox"
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); setQuery(''); } }}
-    >
-      <div
-        className="ht-combobox-trigger"
-        onClick={() => { if (!open && !loading) { setOpen(true); setQuery(''); setActiveIndex(0); inputRef.current?.focus(); } }}
-      >
-        <input
-          ref={inputRef}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={open}
-          className="ht-combobox-input"
-          placeholder={loading ? 'Loading students…' : placeholder}
-          autoComplete="off"
-          disabled={loading}
-          value={displayValue}
-          onFocus={() => { if (!loading) { setOpen(true); setQuery(''); setActiveIndex(0); } }}
-          onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); setOpen(true); onChange(''); }}
-          onKeyDown={handleKeyDown}
-        />
-        <span className="ht-combobox-icon" aria-hidden="true">
-          {loading
-            ? <svg className="ht-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10" opacity=".25"/><path d="M12 2a10 10 0 0 1 10 10"/></svg>
-            : <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 7 5 5 5-5"/></svg>
-          }
-        </span>
-      </div>
-      {open && !loading && (
-        <div role="listbox" className="ht-combobox-list">
-          {matches.length === 0 && <p className="ht-combobox-empty">No students match</p>}
-          {matches.map((s, i) => (
-            <div
-              key={s.id}
-              role="option"
-              aria-selected={String(value) === String(s.id)}
-              className={`ht-combobox-option${i === activeIndex ? ' ht-active' : ''}${String(value) === String(s.id) ? ' ht-selected' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setActiveIndex(i)}
-              onClick={() => choose(s)}
-            >
-              <span className="ht-combo-name">{s.name}</span>
-              <span className="ht-combo-reg">{s.registrationNumber || 'no reg. no.'}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}

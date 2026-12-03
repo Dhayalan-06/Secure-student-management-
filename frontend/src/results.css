@@ -4,6 +4,19 @@
 }
 .exam-portal h3 { font-size: 1.05rem; font-weight: 720; }
 
+/* Header row: title+subtitle on the left, close button on the right */
+.results-record-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.results-record-head p { margin-top: .5rem; color: var(--muted); }
+
+/* Show/Hide toggle inside the lookup form — override forum-form button defaults */
+.exam-secret button { border: none; box-shadow: none; }
+
 .exam-access, .exam-register, .exam-totals {
   border: 1px solid var(--divider);
   border-radius: var(--radius-lg);
@@ -225,4 +238,117 @@
 @media (max-width: 460px) {
   .exam-editor { grid-template-columns: 1fr; }
   .exam-totals dt { font-size: .64rem; }
+}
+
+/* ── Results sheet (university exam-results layout) ───────────────────
+   A printed document, so it stays on light paper in both themes and
+   reuses the hall-ticket teal palette. */
+.rs-page { max-width: 920px; }
+/* Grid items default to min-width:auto, which let the wide table stretch the page on phones. */
+.rs-page > * { min-width: 0; }
+.rs-actions { justify-content: flex-end; }
+.rs-sheet {
+  --rs-teal: #10686e;
+  --rs-teal-mid: #187878;
+  --rs-stripe: #f0fafa;
+  --rs-rule: #c0dcdc;
+  --rs-ink: #0d1f1f;
+  --rs-dim: #3a5a5a;
+  padding: clamp(.75rem, 2.4vw, 1.4rem);
+  border: 1px solid var(--rs-teal-mid);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  color: var(--rs-ink);
+  font-family: "Times New Roman", Times, serif;
+  box-shadow: 0 0 0 clamp(.4rem, 1.4vw, .9rem) #e4f4f4, var(--shadow-md);
+  animation: rise-in var(--dur-slow) var(--ease-out) both;
+}
+.rs-bar { display: flex; align-items: center; gap: .85rem; padding: .7rem .9rem; background: var(--rs-teal); color: #fff; }
+.rs-bar img { flex: none; border-radius: 50%; }
+.rs-bar div { display: grid; gap: .15rem; min-width: 0; }
+.rs-bar strong { font-size: clamp(1.05rem, 2.6vw, 1.35rem); letter-spacing: .02em; }
+.rs-bar span { font-size: .82rem; color: #c8ecec; }
+/* Class-level selectors so the document serif beats `.registry-content h3`. */
+.rs-sheet :is(.rs-title, .rs-legend-title) { font-family: inherit; font-stretch: normal; letter-spacing: normal; }
+.rs-title { margin: 1.4rem 0 1rem; text-align: center; font-size: clamp(1.15rem, 3vw, 1.55rem); font-weight: 400; }
+.rs-details { display: grid; gap: .25rem; padding: .7rem .9rem; border: 1px solid var(--rs-teal-mid); border-bottom: 0; }
+.rs-details > div { display: grid; grid-template-columns: minmax(7.5rem, 9.5rem) 1fr; gap: .6rem; }
+.rs-details dt { font-weight: 700; font-size: .85rem; color: var(--rs-dim); }
+.rs-details dd { font-size: .95rem; overflow-wrap: anywhere; }
+.rs-details .rs-reg { color: var(--rs-teal); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; font-variant-numeric: tabular-nums; }
+.rs-table-wrap { overflow-x: auto; border: 1px solid var(--rs-teal-mid); }
+.rs-table-wrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rs-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.rs-table th { padding: .4rem .5rem; background: var(--rs-teal); color: #fff; font-weight: 700; text-align: center; white-space: nowrap; }
+.rs-table th + th { border-left: 1px solid #5aacac; }
+.rs-table td { padding: .32rem .5rem; text-align: center; border-top: 1px solid var(--rs-rule); }
+.rs-table td + td { border-left: 1px solid var(--rs-rule); }
+.rs-table tbody tr:nth-child(odd) { background: var(--rs-stripe); }
+.rs-table .rs-subject { text-align: left; }
+/* Grade and Result are always the last two columns. */
+.rs-table .rs-ra td:nth-last-child(-n + 2) { color: #a12a2a; font-weight: 700; }
+.rs-table .rs-none { padding: 1.4rem; color: var(--rs-dim); }
+.rs-counts { margin-top: .9rem; text-align: center; font-weight: 700; color: var(--rs-teal); }
+.rs-legend-title { margin-top: 1.3rem; text-align: center; font-size: 1rem; color: var(--rs-teal); text-decoration: underline; text-underline-offset: 3px; }
+.rs-legend { margin-top: .35rem; text-align: center; font-size: .86rem; line-height: 1.5; }
+.rs-disclaimer { margin-top: .8rem; font-size: .9rem; line-height: 1.55; text-align: justify; }
+.rs-disclaimer strong { text-decoration: underline; }
+.rs-stamp { margin-top: 1rem; text-align: center; font: 500 .7rem/1.4 var(--font-body); color: #669999; }
+
+@media (max-width: 560px) {
+  .rs-details > div { grid-template-columns: 1fr; gap: 0; }
+  .rs-bar span { font-size: .74rem; }
+  .rs-actions { justify-content: flex-start; }
+}
+
+/* Printing from the browser prints just the statement. */
+@media print {
+  body * { visibility: hidden; }
+  .rs-sheet, .rs-sheet * { visibility: visible; }
+  .rs-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: 0; animation: none; }
+  .rs-table-wrap { overflow: visible; }
+  .rs-table { min-width: 0; }
+  .rs-sheet, .rs-bar, .rs-table th, .rs-table tbody tr { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+@media (prefers-reduced-motion: reduce) { .rs-sheet { animation: none; } }
+
+/* ── Semester marksheet / CMM controls and summary figures ─────────── */
+.rs-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem 1rem; }
+.rs-toolbar label { display: grid; gap: .3rem; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rs-toolbar select { min-width: 13rem; padding: .5rem .9rem; border: 1.5px solid var(--divider); border-radius: var(--radius-pill); background: var(--surface); color: var(--foreground); font: 500 .9rem var(--font-body); text-transform: none; letter-spacing: normal; }
+.rs-toolbar select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rs-toolbar-note { margin: 0; color: var(--muted); font-size: .9rem; }
+.rs-doc-actions { display: grid; gap: .4rem; justify-items: end; }
+.rs-cmm-hint { margin: 0; }
+.rs-table tbody tr.rs-band { background: #d6eded; }
+.rs-table .rs-band th { padding: .4rem .6rem; background: transparent; color: var(--rs-teal); text-align: left; white-space: normal; border-top: 1px solid #9fcaca; }
+.rs-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); margin-top: .9rem; border: 1px solid var(--rs-teal-mid); background: #e4f4f4; }
+.rs-figures > div { display: grid; gap: .15rem; padding: .45rem .5rem; text-align: center; }
+.rs-figures > div + div { border-left: 1px solid #9fcaca; }
+.rs-figures dt { font: 700 .66rem/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--rs-dim); }
+.rs-figures dd { font-size: 1.05rem; font-weight: 700; color: var(--rs-teal); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rs-figures .rs-fail { color: #a12a2a; }
+.rs-note { margin-top: .6rem; text-align: center; font-size: .82rem; font-style: italic; color: var(--rs-dim); }
+
+/* Phones: each subject becomes a labelled card instead of a sideways-scrolling table. */
+@media (max-width: 560px) {
+  .rs-doc-actions { justify-items: start; }
+  .rs-toolbar select { min-width: 0; width: 100%; }
+  .rs-toolbar label { flex: 1 1 100%; }
+  .rs-table.rs-table--stack { min-width: 0; }
+  .rs-table--stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rs-table--stack tbody tr:not(.rs-band) { display: grid; grid-template-columns: 1fr 1fr; padding: .35rem 0; border-top: 1px solid var(--rs-rule); }
+  .rs-table--stack tbody tr.rs-band { display: block; }
+  .rs-table--stack .rs-band th { display: block; }
+  .rs-table--stack td { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem .6rem; border: 0; text-align: right; }
+  .rs-table--stack td + td { border-left: 0; }
+  .rs-table--stack td::before { content: attr(data-label); font: 700 .7rem/1.6 var(--font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--rs-dim); text-align: left; }
+  .rs-table--stack td.rs-subject { grid-column: 1 / -1; order: -1; display: block; text-align: left; font-weight: 700; }
+  .rs-table--stack td.rs-subject::before { display: none; }
+  .rs-figures > div + div { border-left: 0; }
+  .rs-figures > div { border-top: 1px solid #9fcaca; }
+}
+@media print {
+  .rs-table--stack thead { position: static; }
+  .rs-band, .rs-figures { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

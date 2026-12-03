@@ -206,7 +206,7 @@ export default function IssueResults({ initialEdit = null }) {
       <button type="button" className="student-register__secondary" onClick={() => openStudent(viewing)}>Manage semesters</button>
     </div>
     <ResultsPanel key={viewing.id} registrationNumber={viewing.registrationNumber} initialSemester={viewing.initialSemester}
-      isAdmin onClose={() => { setViewing(null); setNotice(''); }}
+      isAdmin defaultView="detailed" onClose={() => { setViewing(null); setNotice(''); }}
       onEditSemester={(_, term) => openStudent(viewing, term)} />
     {notice && <p role="status" className="student-register__notice">{notice}</p>}
   </section>;

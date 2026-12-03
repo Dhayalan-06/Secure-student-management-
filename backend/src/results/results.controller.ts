@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -11,6 +12,7 @@ import { ConfigureCourseDto } from './dto/configure-course.dto';
 import { AddDepartmentSubjectDto } from './dto/add-department-subject.dto';
 import { ResultsService } from './results.service';
 import { RegistrationNumberDto } from '../students/dto/registration-number.dto';
+import { ResultSheetPdfDto } from './dto/result-sheet-pdf.dto';
 
 @Controller('results')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -37,6 +39,35 @@ export class ResultsController {
   @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
   lookup(@Req() req: any, @Body() dto: RegistrationNumberDto) {
     return this.results.lookup(req.user, dto.registrationNumber);
+  }
+
+  // Released semester marksheets plus CMM availability, scoped exactly like lookup.
+  @Post('sheets')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
+  sheets(@Req() req: any, @Body() dto: RegistrationNumberDto) {
+    return this.results.sheets(req.user, dto.registrationNumber);
+  }
+
+  // POST keeps the registration number out of URLs, logs and browser history.
+  @Post('sheets/pdf')
+  @HttpCode(200)
+  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
+  async sheetPdf(
+    @Req() req: any,
+    @Body() dto: ResultSheetPdfDto,
+    @Query('mode') mode: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { student, label, buffer } = await this.results.sheetPdf(req.user, dto.registrationNumber, dto.kind, dto.semester);
+    const safeName = student.name.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_') || 'Student';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Cache-Control': 'no-store',
+      'Content-Disposition': `${mode === 'download' ? 'attachment' : 'inline'}; filename="${safeName}_${label}_XYZ_University.pdf"`,
+    });
+    return new StreamableFile(buffer);
   }
 
   @Get('subjects')

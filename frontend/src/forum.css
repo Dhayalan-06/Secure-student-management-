@@ -338,6 +338,156 @@
   .mat-note-actions { width: 100%; padding-left: 51px; flex-wrap: wrap; }
 }
 
+/* ── Hallticket collapsible toggle ─────────────────────────────────── */
+.forum-collapsible-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: .45rem .2rem;
+  border: none;
+  background: none;
+  color: var(--foreground);
+  font-size: 1.05rem;
+  font-weight: 720;
+  letter-spacing: -.015em;
+  cursor: pointer;
+  text-align: left;
+}
+.forum-collapsible-toggle::before { content: "//" / ""; margin-right: .45rem; color: var(--accent); font-size: .8em; }
+.forum-collapsible-toggle:hover { color: var(--link); }
+.forum-collapsible-toggle svg { flex-shrink: 0; color: var(--muted); }
+
+/* Inline link-style button (e.g. "show reasons") */
+.forum-link-btn {
+  display: inline;
+  margin-left: .4rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--link);
+  font-size: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.forum-link-btn:hover { color: var(--primary); }
+
+/* Skip-reason list */
+.forum-skip-list {
+  margin: .5rem 0 0;
+  padding: 0 0 0 .5rem;
+  border-left: 2px solid var(--divider);
+  list-style: none;
+  display: grid;
+  gap: .3rem;
+  font-size: .84rem;
+  color: var(--foreground);
+}
+.forum-skip-list strong { color: var(--warning-text); }
+
+/* ── Hallticket student picker ──────────────────────────────────────── */
+.ht-picker { display: flex; flex-direction: column; gap: .55rem; }
+
+/* Search result dropdown */
+.ht-search-results {
+  list-style: none;
+  margin: 0; padding: .3rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.ht-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .5rem .7rem;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast);
+}
+.ht-search-row:hover { background: var(--accent-tint); }
+
+/* + Add button */
+.ht-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: .28rem .75rem;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--link);
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease-spring);
+}
+.ht-add-btn:hover { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ht-add-btn:active { transform: scale(.93); }
+
+/* Selected students list */
+.ht-selected-list {
+  padding: .7rem .9rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+}
+.ht-selected-label {
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: .45rem;
+}
+.ht-selected-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ht-selected-chip {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .35rem .6rem;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: .84rem;
+}
+.ht-chip-name { font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-remove-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px; height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast);
+}
+.ht-remove-btn:hover { background: var(--danger-surface); color: var(--danger-text); }
+
+/* "Already Added" badge in search results */
+.ht-added-badge {
+  flex-shrink: 0;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--link);
+  font-size: .75rem;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: .8;
+}
+
 /* ── Hallticket live search ─────────────────────────────────────────── */
 .ht-live-search { position: relative; display: flex; align-items: center; }
 .ht-live-input, .ht-combobox-trigger {
@@ -446,3 +596,25 @@
   .mat-note-actions { opacity: 1; transform: none; }
   .forum-tab, .mat-add-btn, .mat-save-btn, .mat-note-btn, :is(.forum-form, .forum-list-actions, .forum-paper-actions) button { transition: none; transform: none !important; }
 }
+
+/* Class timetable calendar: visible keyboard focus, compact day cells on phones. */
+.tt-page .tt-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .tt-page .tt-day { min-height: 46px !important; padding: 6px 4px !important; align-items: center; }
+  .tt-page .tt-chips { display: none !important; }
+}
+
+/* Hall-ticket student table */
+.ht-student-table-wrap { overflow-x: auto; border-radius: var(--radius-md); border: 1px solid var(--divider); }
+.ht-student-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.ht-student-table thead th {
+  background: var(--raised); color: var(--muted); font-size: .68rem; font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase; padding: 8px 10px;
+  border-bottom: 1px solid var(--divider); text-align: left;
+}
+.ht-student-table tbody tr { border-bottom: 1px solid var(--divider); transition: background .1s; }
+.ht-student-table tbody tr:last-child { border-bottom: none; }
+.ht-student-table tbody tr:hover { background: var(--accent-tint); }
+.ht-student-table tbody tr.ht-row-selected { background: color-mix(in srgb, var(--accent-tint) 70%, transparent); }
+.ht-student-table td { padding: 8px 10px; vertical-align: middle; }
+.ht-student-table td input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }

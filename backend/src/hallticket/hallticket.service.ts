@@ -301,6 +301,41 @@ export class HallticketService {
     };
   }
 
+  async batchIssue(user: any, departmentId: number, semester: number, studentIds: number[]) {
+    if (!studentIds.length) throw new BadRequestException('At least one student must be selected');
+    const [dept] = await this.dataSource.query('SELECT id, name FROM departments WHERE id = $1', [departmentId]);
+    if (!dept) throw new NotFoundException('Department not found');
+
+    let [session] = await this.dataSource.query(
+      `SELECT id, name FROM exam_sessions WHERE department_id = $1 AND semester = $2 ORDER BY created_at DESC LIMIT 1`,
+      [departmentId, semester],
+    );
+    if (!session) {
+      const monthYear = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+      const name = `${dept.name} · Sem ${semester} · ${monthYear}`;
+      [session] = await this.dataSource.query(
+        `INSERT INTO exam_sessions (name, department_id, semester, created_by) VALUES ($1, $2, $3, $4) RETURNING id, name`,
+        [name, departmentId, semester, user.id],
+      );
+    }
+
+    const issuedIds: number[] = [];
+    const skipped: { name: string; reason: string }[] = [];
+    for (const studentId of studentIds) {
+      const [student] = await this.dataSource.query(
+        'SELECT id, name FROM students WHERE id = $1', [studentId],
+      );
+      const label = student?.name ?? `Student #${studentId}`;
+      try {
+        await this.issue(user, session.id, studentId);
+        issuedIds.push(studentId);
+      } catch (e: any) {
+        skipped.push({ name: label, reason: e?.message ?? 'Unknown error' });
+      }
+    }
+    return { sessionName: session.name, issued: issuedIds.length, skipped };
+  }
+
   async getTicketFileFor(user: any, id: number) {
     const [row] = await this.dataSource.query(
       `SELECT ht.id, ht.file_path AS "filePath", st.id AS "studentId", st.user_id AS "studentUserId",

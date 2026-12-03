@@ -13,6 +13,7 @@ import { ResultsModule } from './results/results.module';
 import { MaterialsModule } from './materials/materials.module';
 import { HallticketModule } from './hallticket/hallticket.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { TimetableModule } from './timetable/timetable.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     MaterialsModule,
     HallticketModule,
     DashboardModule,
+    TimetableModule,
   ],
 })
 export class AppModule {}

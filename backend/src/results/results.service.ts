@@ -11,6 +11,10 @@ import { SaveMarkDto } from './dto/save-mark.dto';
 import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
 import { ConfigureCourseDto } from './dto/configure-course.dto';
 import { AddDepartmentSubjectDto } from './dto/add-department-subject.dto';
+import {
+  ConsolidatedMemo, MarksheetRow, OverallTotals, REQUIRED_CMM_SEMESTERS, RESULT_DISCLAIMER, RESULT_LEGEND, ResultSheets,
+  SemesterSheet, SheetTotals,
+} from './results-sheet';
 
 const MARK_COLUMNS = `st.id AS "studentId", st.name AS "studentName",
   sub.id AS "subjectId", sub.name AS "subjectName", sub.code AS "subjectCode", sub.semester,
@@ -31,6 +35,94 @@ export function conductFor(percentage: number): string {
   if (percentage >= 60) return 'Good';
   if (percentage >= 40) return 'Satisfactory';
   return 'FAIL';
+}
+
+export function gradeFor(percentage: number): string {
+  if (percentage >= 90) return 'O';
+  if (percentage >= 80) return 'A+';
+  if (percentage >= 70) return 'A';
+  if (percentage >= 60) return 'B+';
+  if (percentage >= 50) return 'B';
+  return percentage >= 40 ? 'C' : 'Fail';
+}
+
+// Weighted mark out of 100, identical to the detailed marksheet: modern rows carry the
+// service-computed total; imported rows store an exam score out of 100 plus an optional
+// internal (internal + 60% of the exam). Integer arithmetic keeps grade boundaries exact.
+export function weightedScore(row: any): number | null {
+  if (row.subjectId != null) return Number(row.total);
+  if (row.score == null || String(row.score).trim() === '') return null;
+  const value = Number(row.score);
+  if (!Number.isFinite(value) || value < 0 || value > 100) return null;
+  return row.internalMark == null ? value : (Number(row.internalMark) * 10 + value * 6) / 10;
+}
+
+// Totals use hundredths so a percentage that is exactly on a grade boundary stays on it.
+export function totalsFor(rows: MarksheetRow[]): SheetTotals {
+  const graded = rows.filter(row => row.total !== null);
+  const hundredths = graded.reduce((sum, row) => sum + Math.round(Number(row.total) * 100), 0);
+  const percentage = graded.length ? hundredths / graded.length / 100 : null;
+  const reappear = rows.filter(row => row.result === 'RA').length;
+  const pending = rows.filter(row => row.result === 'PENDING').length;
+  return {
+    subjects: rows.length,
+    passed: rows.filter(row => row.result === 'PASS').length,
+    reappear,
+    pending,
+    marks: hundredths / 100,
+    maxMarks: graded.length * 100,
+    // Shown truncated, never rounded up: 39.995 must not print as 40.00 beside a Fail.
+    percentage: percentage === null ? null : Math.floor(hundredths / graded.length + 1e-9) / 100,
+    grade: percentage === null ? null : gradeFor(percentage),
+    result: reappear ? 'RA' : pending ? 'PENDING' : 'PASS',
+  };
+}
+
+const BRANCH_NAMES: Record<string, string> = {
+  CSE: 'Computer Science and Engineering',
+  IT: 'Information Technology',
+  CIVIL: 'Civil Engineering',
+  EEE: 'Electrical and Electronics Engineering',
+  ECE: 'Electronics and Communication Engineering',
+  MECH: 'Mechanical Engineering',
+};
+
+function branchName(department: string | null | undefined): string {
+  if (!department) return '—';
+  const full = BRANCH_NAMES[department.trim().toUpperCase()];
+  return full ? `${full} (${department})` : department;
+}
+
+function displayCode(row: any): string {
+  const code = String(row.subjectCode ?? '');
+  return row.subjectId == null ? code : code.replace(/^(?:IMP-D\d+-S\d+-|D\d+S\d+-)/, '');
+}
+
+// Aggregate across every subject of every semester; CGPA follows the app's percentage / 10 rule.
+function overallFor(semesters: SemesterSheet[]): OverallTotals {
+  const overall = totalsFor(semesters.flatMap(sheet => sheet.rows));
+  return { ...overall, cgpa: overall.percentage === null ? null : Math.floor(overall.percentage * 10 + 1e-6) / 100 };
+}
+
+function sheetRow(row: any): MarksheetRow {
+  const total = weightedScore(row);
+  const grade = total === null ? null : gradeFor(total);
+  const modern = row.subjectId != null;
+  const score = row.score == null || String(row.score).trim() === '' ? null : Number(row.score);
+  return {
+    subjectCode: displayCode(row),
+    // The merge stored historical catalogue subjects as "Name (DEPT)" under IMP- codes.
+    subjectName: /^IMP-/.test(String(row.subjectCode ?? ''))
+      ? String(row.subjectName ?? '').replace(/\s+\([^()]+\)$/, '')
+      : String(row.subjectName ?? ''),
+    internal: row.internalMark == null ? null : Number(row.internalMark),
+    maxInternal: row.internalMark == null ? null : Number(row.maxInternal ?? 40),
+    external: modern ? Number(row.semesterMark) : score !== null && Number.isFinite(score) ? score : null,
+    maxExternal: modern ? Number(row.maxSemester ?? 80) : 100,
+    total: total === null ? null : Number(total.toFixed(2)),
+    grade,
+    result: grade === null ? 'PENDING' : grade === 'Fail' ? 'RA' : 'PASS',
+  };
 }
 
 @Injectable()
@@ -77,6 +169,91 @@ export class ResultsService {
         ({ markId, semester, subjectCode, subjectName, score, internalMark, imported: true }));
     const marks = [...modern.map(row => this.withGrade(row)), ...imported];
     return { student, ...(imported.length && !modern.length ? { format: 'imported' } : {}), marks };
+  }
+
+  /**
+   * Released semester marksheets and CMM availability. lookup() already limits a student to
+   * their own record and to published rows; drafts are dropped here for every role so the
+   * printable documents only ever carry released results. Availability comes from the actual
+   * released records — never from students.current_semester.
+   */
+  async sheets(user: { id: number; role: UserRole }, registrationNumber: string): Promise<ResultSheets> {
+    const report = await this.lookup(user, registrationNumber);
+    const [profile] = await this.dataSource.query(
+      'SELECT d.name AS branch FROM students st LEFT JOIN departments d ON d.id = st.department_id WHERE st.id = $1',
+      [report.student.id],
+    );
+    const bySemester = new Map<number, any[]>();
+    for (const row of report.marks as any[]) {
+      if (row.published === false) continue;
+      const semester = Number(row.semester);
+      if (!Number.isInteger(semester) || semester < 1 || semester > 8) continue;
+      bySemester.set(semester, [...(bySemester.get(semester) ?? []), row]);
+    }
+    const semesters: SemesterSheet[] = [...bySemester.keys()].sort((a, b) => a - b).map((semester) => {
+      const source = bySemester.get(semester)!;
+      const rows = source.map(sheetRow).sort((a, b) => a.subjectCode.localeCompare(b.subjectCode));
+      return {
+        semester,
+        source: source.some(row => row.subjectId != null) ? 'published' : 'imported',
+        rows,
+        totals: totalsFor(rows),
+      };
+    });
+    const releasedSemesters = semesters.map(sheet => sheet.semester);
+    const missingSemesters = REQUIRED_CMM_SEMESTERS.filter(n => !releasedSemesters.includes(n));
+    return {
+      student: {
+        id: report.student.id,
+        name: report.student.name,
+        registrationNumber: report.student.registrationNumber,
+        branch: branchName(profile?.branch),
+      },
+      semesters,
+      releasedSemesters,
+      cmm: {
+        available: missingSemesters.length === 0,
+        requiredSemesters: REQUIRED_CMM_SEMESTERS,
+        missingSemesters,
+        overall: missingSemesters.length ? null : overallFor(semesters),
+      },
+      generatedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+      legend: RESULT_LEGEND,
+      disclaimer: RESULT_DISCLAIMER,
+    };
+  }
+
+  /** The consolidated memo, refused unless every required semester has released results. */
+  async consolidatedMemo(user: { id: number; role: UserRole }, registrationNumber: string): Promise<ConsolidatedMemo> {
+    const sheets = await this.sheets(user, registrationNumber);
+    if (!sheets.cmm.available) {
+      throw new BadRequestException(
+        `A Consolidated Marks Memo needs released results for all 8 semesters. Missing: semester ${sheets.cmm.missingSemesters.join(', ')}.`,
+      );
+    }
+    const semesters = REQUIRED_CMM_SEMESTERS.map(n => sheets.semesters.find(sheet => sheet.semester === n)!);
+    return {
+      student: sheets.student,
+      semesters,
+      overall: overallFor(semesters),
+      generatedAt: sheets.generatedAt,
+      legend: sheets.legend,
+      disclaimer: sheets.disclaimer,
+    };
+  }
+
+  async sheetPdf(user: { id: number; role: UserRole }, registrationNumber: string, kind: 'semester' | 'cmm', semester?: number) {
+    // PDFKit is loaded on demand so marks endpoints (and their tests) never pull in its ESM font stack.
+    if (kind === 'cmm') {
+      const memo = await this.consolidatedMemo(user, registrationNumber);
+      const { renderConsolidatedMemoPdf } = await import('./results-pdf');
+      return { student: memo.student, label: 'CMM', buffer: await renderConsolidatedMemoPdf(memo) };
+    }
+    const sheets = await this.sheets(user, registrationNumber);
+    const sheet = sheets.semesters.find(item => item.semester === semester);
+    if (!sheet) throw new NotFoundException(`No released results were found for semester ${semester}.`);
+    const { renderSemesterMarksheetPdf } = await import('./results-pdf');
+    return { student: sheets.student, label: `Semester_${semester}`, buffer: await renderSemesterMarksheetPdf(sheets, sheet) };
   }
 
   async updateImported(id: number, dto: UpdateImportedMarkDto) {
@@ -301,13 +478,7 @@ export class ResultsService {
     const semesterMark = Number(row.semesterMark);
     const total = internalMark + semesterMark * 0.75;
     const percentage = total;
-    const grade = percentage >= 90 ? 'O'
-      : percentage >= 80 ? 'A+'
-        : percentage >= 70 ? 'A'
-          : percentage >= 60 ? 'B+'
-            : percentage >= 50 ? 'B'
-              : percentage >= 40 ? 'C'
-                : 'Fail';
+    const grade = gradeFor(percentage);
     return { ...row, internalMark, semesterMark, total: Number(total.toFixed(2)), percentage: Number(percentage.toFixed(2)), cgpa: Number((percentage / 10).toFixed(2)), grade, conduct: conductFor(percentage) };
   }
 }

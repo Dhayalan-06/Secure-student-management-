@@ -11,6 +11,7 @@ import WorkspaceHome from './WorkspaceHome';
 import FeeStudentCombobox from './FeeStudentCombobox';
 import MaterialForum from './MaterialForum';
 import HallticketForum from './HallticketForum';
+import Timetable from './Timetable';
 import './registry.css';
 import './results.css';
 import './forum.css';
@@ -78,6 +79,26 @@ const workspacePages = [
     ),
   },
   {
+    id: 'timetable',
+    path: '/timetable',
+    label: 'Timetable',
+    icon: (
+      <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'attendance',
+    path: '/attendance',
+    label: 'Attendance',
+    icon: (
+      <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+      </svg>
+    ),
+  },
+  {
     id: 'fees',
     path: '/fees',
     label: 'Fee ledger',
@@ -86,20 +107,6 @@ const workspacePages = [
         <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
       </svg>
     ),
-  },
-  {
-    id: 'results',
-    path: '/results',
-    label: 'Semester results',
-    icon: (
-      <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'issue-results', path: '/issue-results', label: 'Publish Result',
-    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
   },
   {
     id: 'hallticket-forum', path: '/hallticket-forum', label: 'Hallticket Forum',
@@ -112,6 +119,20 @@ const workspacePages = [
       { id: 'material-notes', path: '/material-forum/notes', label: 'Course Notes' },
       { id: 'material-pyq', path: '/material-forum/pyq', label: "PYQ's" },
     ],
+  },
+  {
+    id: 'issue-results', path: '/issue-results', label: 'Publish Result',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
+  },
+  {
+    id: 'results',
+    path: '/results',
+    label: 'Semester results',
+    icon: (
+      <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+    ),
   },
 ];
 
@@ -940,6 +961,9 @@ export default function App() {
             <ResultsPanel students={students} profileStatus={studentStatus} canEdit={isAdmin} isAdmin={isAdmin} isStudent={isStudent}
               onEditSemester={(student, semester) => navigate('/issue-results', { state: { student, semester } })} />
           </section>
+        )}
+        {workspacePage.id === 'timetable' && (
+          <Timetable isAdmin={isAdmin} isStudent={isStudent} />
         )}
         {workspacePage.id === 'issue-results' && isAdmin && <IssueResults initialEdit={state} />}
         {workspacePage.id === 'hallticket-forum' && (

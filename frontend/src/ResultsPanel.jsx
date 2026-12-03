@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { gradeFor, conductFor } from './resultGrades';
+import { ConsolidatedMemo, SemesterMarksheet, useResultSheets } from './ResultSheets';
 
 const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -20,8 +21,9 @@ function errorMessage(error, fallback) {
  * @param {number} [props.initialSemester]
  * @param {Function} [props.onClose]
  * @param {Function} [props.onEditSemester]
+ * @param {'sheet' | 'detailed'} [props.defaultView] Released results open as the semester marksheet unless set to 'detailed' (staff/admin only).
  */
-export default function ResultsPanel({ students = [], canEdit = false, isAdmin = false, isStudent = false, profileStatus = 'ready', registrationNumber, initialSemester, onClose, onEditSemester }) {
+export default function ResultsPanel({ students = [], canEdit = false, isAdmin = false, isStudent = false, profileStatus = 'ready', registrationNumber, initialSemester, onClose, onEditSemester, defaultView = 'sheet' }) {
   const [record, setRecord] = useState(null);
   const [number, setNumber] = useState('');
   const [revealed, setRevealed] = useState(false);
@@ -93,7 +95,7 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
       setRecord(null);
     });
     const released = record.marks.filter(row => row.published !== false);
-    if (released.length) return <ReleasedMarksheet record={record} released={released}
+    if (released.length) return <ReleasedResults record={record} released={released} canSwitch={!isStudent} defaultView={defaultView}
       isAdmin={isAdmin} onClose={close} onEditSemester={onEditSemester} initialSemester={initialSemester}
       closeLabel={registrationNumber ? 'Back to student list' : 'Look up another student'} />;
     if (!canEdit || registrationNumber) return <ResultsPending close={close} refresh={isStudent ? () => setRetry(value => value + 1) : null} />;
@@ -102,45 +104,43 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
 
   if (isStudent || registrationNumber) {
     return (
-      <div className="exam-portal">
-        <section className="exam-access">
-          <div className="exam-access-form">
-            <h2 id="results-heading" tabIndex={-1}>Semester results</h2>
-            {checking ? (
-              <p>Opening your marksheet…</p>
-            ) : error ? (
-              <>
-                <p id="exam-access-error" role="alert" className="exam-error">{error}</p>
-                <button type="button" className="exam-secondary" onClick={() => setRetry(value => value + 1)}>Try again</button>
-                {onClose && <button type="button" className="exam-secondary" onClick={onClose}>Back to student list</button>}
-              </>
-            ) : profileStatus === 'error' && !automaticNumber ? (
-              <p role="alert">Could not load your student profile. Reopen Semester results after refreshing the page.</p>
-            ) : profileStatus === 'loading' || automaticNumber ? (
-              <p>Loading your registration…</p>
-            ) : (
-              <>
-                <p id="exam-access-error" role="alert" className="exam-error">
-                  Your registration number is not assigned yet. Please contact the administration.
-                </p>
-                <p>Results cannot be opened without a hall ticket on your account.</p>
-              </>
-            )}
-          </div>
-          <div className="exam-library" aria-hidden="true" />
+      <div className="exam-portal forum-page">
+        <header className="forum-header">
+          <h2 id="results-heading" tabIndex={-1}>Semester Results</h2>
+        </header>
+        <section className="forum-section" aria-label="Result status">
+          {checking ? (
+            <p className="forum-hint">Opening your marksheet…</p>
+          ) : error ? (
+            <>
+              <p id="exam-access-error" role="alert" className="forum-error">{error}</p>
+              <div className="forum-paper-actions">
+                <button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button>
+                {onClose && <button type="button" onClick={onClose}>Back to student list</button>}
+              </div>
+            </>
+          ) : profileStatus === 'error' && !automaticNumber ? (
+            <p role="alert" className="forum-error">Could not load your student profile. Reopen Semester results after refreshing the page.</p>
+          ) : profileStatus === 'loading' || automaticNumber ? (
+            <p className="forum-hint">Loading your registration…</p>
+          ) : (
+            <p role="alert" className="forum-empty">Your registration number is not assigned yet. Please contact the administration.</p>
+          )}
         </section>
       </div>
     );
   }
 
   return (
-    <div className="exam-portal">
-      <section className="exam-access">
-        <div className="exam-access-form">
-          <h2 id="results-heading" tabIndex={-1}>Semester results</h2>
-          <p>Enter the number issued by your institution to open a student marksheet.</p>
-          <form onSubmit={lookup}>
-            <label htmlFor="exam-registration">Hall ticket / registration number</label>
+    <div className="exam-portal forum-page">
+      <header className="forum-header">
+        <h2 id="results-heading" tabIndex={-1}>Semester Results</h2>
+        <p>Enter the number issued by your institution to open a student marksheet.</p>
+      </header>
+      <section className="forum-section" aria-label="Look up a student">
+        <h3>Student lookup</h3>
+        <form className="forum-form" onSubmit={lookup}>
+          <label>Hall ticket / registration number
             <div className="exam-secret">
               <input id="exam-registration" ref={numberInput} type={revealed ? 'text' : 'password'}
                 required maxLength={64} autoComplete="off" spellCheck={false} value={number} readOnly={checking}
@@ -149,25 +149,93 @@ export default function ResultsPanel({ students = [], canEdit = false, isAdmin =
               <button type="button" aria-label={revealed ? 'Hide number' : 'Show number'}
                 onClick={() => setRevealed(!revealed)}>{revealed ? 'Hide' : 'Show'}</button>
             </div>
-            {error && <p id="exam-access-error" role="alert" className="exam-error">{error}</p>}
-            <button className="exam-primary" type="submit" disabled={checking}>
-              {checking ? 'Opening marksheet…' : 'View results'} <span aria-hidden="true">→</span>
-            </button>
-          </form>
-        </div>
-        <div className="exam-library" aria-hidden="true" />
+          </label>
+          {error && <p id="exam-access-error" role="alert" className="forum-error">{error}</p>}
+          <button type="submit" disabled={checking}>
+            {checking ? 'Opening marksheet…' : 'View results'} <span aria-hidden="true">→</span>
+          </button>
+        </form>
       </section>
     </div>
   );
 }
 
 function ResultsPending({ close, refresh }) {
-  return <div className="exam-portal exam-not-issued" role="status" aria-live="polite">
-    <h2 id="results-heading">Results not issued yet</h2>
-    <p>Your semester results will appear here after the administration publishes them.</p>
-    {refresh && <button type="button" className="exam-secondary" onClick={refresh}>Check for results</button>}
-    {close && <button type="button" className="exam-secondary" onClick={close}>Back</button>}
-  </div>;
+  return (
+    <div className="exam-portal forum-page">
+      <header className="forum-header">
+        <h2 id="results-heading" tabIndex={-1}>Semester Results</h2>
+      </header>
+      <div className="forum-empty" role="status" aria-live="polite">
+        <p><strong>Results not issued yet</strong></p>
+        <p>Your semester results will appear here after the administration publishes them.</p>
+        {(refresh || close) && (
+          <div className="forum-paper-actions" style={{ justifyContent: 'center', marginTop: '.8rem' }}>
+            {refresh && <button type="button" onClick={refresh}>Check for results</button>}
+            {close && <button type="button" onClick={close}>Back</button>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Released results: a per-semester marksheet for any released semester, the CMM once all
+ * 8 semesters are released, and (staff/admin only) the existing detailed marks view.
+ * Which semesters exist comes from the released records, never from the profile's semester.
+ */
+function ReleasedResults({ canSwitch, defaultView, ...props }) {
+  const { record, initialSemester, onClose, closeLabel } = props;
+  const sheets = useResultSheets(record.student.registrationNumber);
+  const [view, setView] = useState(canSwitch && defaultView === 'detailed' ? 'detailed' : 'semester');
+  const [semester, setSemester] = useState(Number(initialSemester) || null);
+  const data = sheets.sheets;
+  const cmmAvailable = Boolean(data?.cmm.available);
+  const active = view === 'cmm' && !cmmAvailable ? 'semester' : view;
+  const tabs = [['semester', 'Semester marksheet'], ...(cmmAvailable ? [['cmm', 'CMM (all semesters)']] : []),
+    ...(canSwitch ? [['detailed', 'Detailed marks']] : [])];
+  const viewSwitch = tabs.length > 1 ? (
+    <div className="forum-tabs" role="group" aria-label="Results view">
+      {tabs.map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={active === value}
+          className={'forum-tab' + (active === value ? ' active' : '')} onClick={() => setView(value)}>{label}</button>
+      ))}
+    </div>
+  ) : null;
+  if (active === 'detailed') return <ReleasedMarksheet {...props} viewSwitch={viewSwitch} />;
+
+  const released = data?.semesters.map((sheet) => sheet.semester) ?? [];
+  const shownSemester = released.includes(semester) ? semester : released[released.length - 1];
+  return (
+    <div className="exam-portal forum-page rs-page">
+      <div className="forum-header results-record-head">
+        <div>
+          <h2 id="results-heading" tabIndex={-1}>Semester Results</h2>
+          <p>{record.student.name} · {record.student.registrationNumber}</p>
+        </div>
+        {onClose && <div className="forum-paper-actions rs-actions"><button type="button" onClick={onClose}>{closeLabel}</button></div>}
+      </div>
+      {viewSwitch}
+      {sheets.status === 'loading' && <p className="forum-hint" role="status">Preparing the marksheets…</p>}
+      {sheets.status === 'error' && (
+        <p role="alert" className="forum-error">{sheets.error}{' '}
+          <button type="button" className="forum-link-btn" onClick={sheets.retry}>Try again</button></p>
+      )}
+      {sheets.status === 'ready' && !released.length && (
+        <p className="forum-empty" role="status">No released results are available yet.</p>
+      )}
+      {sheets.status === 'ready' && released.length > 0 && !cmmAvailable && active === 'semester' && (
+        <p className="forum-hint rs-cmm-hint">
+          The Consolidated Marks Memo (CMM) opens once results for all 8 semesters are released.
+          Still to be released: semester {data.cmm.missingSemesters.join(', ')}.
+        </p>
+      )}
+      {sheets.status === 'ready' && released.length > 0 && (active === 'cmm'
+        ? <ConsolidatedMemo sheets={data} />
+        : <SemesterMarksheet sheets={data} semester={shownSemester} onSemesterChange={setSemester} />)}
+    </div>
+  );
 }
 
 function displayCode(row) {
@@ -175,7 +243,7 @@ function displayCode(row) {
   return row.subjectId == null ? code : code.replace(/^(?:IMP-D\d+-S\d+-|D\d+S\d+-)/, '');
 }
 
-function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester, initialSemester, closeLabel }) {
+function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester, initialSemester, closeLabel, viewSwitch }) {
   const [marks, setMarks] = useState(released);
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -183,8 +251,7 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
   async function save(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setError('');
+    setBusy(true); setError('');
     try {
       const { data } = await api.patch('/results/imported-marks/' + editor.markId, {
         score: Number(form.get('score')),
@@ -194,9 +261,7 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
       setEditor(null);
     } catch (err) {
       setError(errorMessage(err, 'Could not save these marks.'));
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
   const terms = [...new Set(marks.map(row => String(row.semester)))].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }));
@@ -208,59 +273,68 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
     if (row.score == null || String(row.score).trim() === '') return null;
     const value = Number(row.score);
     if (!Number.isFinite(value) || value < 0 || value > 100) return null;
-    return row.internalMark == null ? value : Number(row.internalMark) + value * 0.6;
+    return row.internalMark == null ? value : (Number(row.internalMark) * 10 + value * 6) / 10;
   };
   const scores = rows.map(scoreOf).filter(value => value !== null);
   const total = scores.reduce((sum, value) => sum + value, 0);
   const percentage = scores.length ? total / scores.length : null;
-  return <div className="exam-portal">
-    <header className="exam-record-head">
-      <div><h2 id="results-heading">Semester results</h2><p>{record.student.name} · {record.student.registrationNumber}</p></div>
-      {onClose && <button className="exam-secondary" type="button" onClick={onClose}>{closeLabel}</button>}
-    </header>
-    <dl className="exam-totals">
-      <div><dt>Weighted marks</dt><dd>{total.toFixed(2)} / {scores.length * 100}</dd></div>
-      <div><dt>Percentage</dt><dd>{percentage === null ? '—' : percentage.toFixed(2) + '%'}</dd></div>
-      <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
-      <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
-      <div><dt>Conduct</dt><dd className={percentage === null ? 'exam-conduct-badge default' :
-          percentage < 40 ? 'exam-conduct-badge fail' : percentage >= 90 ? 'exam-conduct-badge distinction' : 'exam-conduct-badge default'}>
-          {percentage === null ? '—' : conductFor(percentage)}</dd></div>
-    </dl>
-    <section className="exam-register" aria-label="Semester marks">
-      {terms.length ? <>
-        <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
-          {terms.map(value => <option key={value} value={value}>Semester {value}</option>)}
-        </select></label></div>
-        {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
-          <h3>Edit marks · {editor.subjectName}</h3>
-          <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
-          <label>Internal marks (out of 40)<input name="internal" type="number" min="0" max="40" defaultValue={editor.internalMark ?? ''} /></label>
-          <div className="exam-editor-actions"><button className="exam-primary" disabled={busy}>Save marks</button>
-            <button type="button" className="exam-secondary" disabled={busy} onClick={() => { setEditor(null); setError(''); }}>Cancel</button></div>
-        </form>}
-        {error && <p role="alert" className="exam-error">{error}</p>}
-        <div className="exam-table-scroll"><table>
-          <caption className="sr-only">Semester {term} marks for {record.student.name}</caption>
-          <thead><tr><th>Subject</th><th>Weighted marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
-          <tbody>{rows.map(row => {
-            const score = scoreOf(row);
-            const grade = score === null ? null : gradeFor(score);
-            return <tr key={row.markId ?? row.subjectId}>
-              <th scope="row"><span>{displayCode(row)}</span>{row.subjectName}</th>
-              <td>{score === null ? row.score ?? '—' : score.toFixed(2) + ' / 100'}</td>
-              {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / ' + (row.maxInternal ?? 40)}</td>}
-              <td><span className={'exam-grade ' + (grade === null ? 'pending' : grade === 'Fail' ? 'failed' : '')}>{grade ?? '—'}</span></td>
-              {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} aria-label={'Edit marks for ' + row.subjectName} onClick={() => {
-                if (row.subjectId != null) onEditSemester(record.student, Number(term));
-                else { setEditor(row); setError(''); }
-              }}>Edit</button></td>}
-            </tr>;
-          })}</tbody>
-        </table></div>
-      </> : <p className="exam-empty">No marks recorded.</p>}
-    </section>
-  </div>;
+
+  return (
+    <div className="exam-portal forum-page">
+      <div className="forum-header results-record-head">
+        <div>
+          <h2 id="results-heading">Semester Results</h2>
+          <p>{record.student.name} · {record.student.registrationNumber}</p>
+        </div>
+        {onClose && <button className="exam-secondary" type="button" onClick={onClose}>{closeLabel}</button>}
+      </div>
+      {viewSwitch}
+
+      <dl className="exam-totals">
+        <div><dt>Weighted marks</dt><dd>{total.toFixed(2)} / {scores.length * 100}</dd></div>
+        <div><dt>Percentage</dt><dd>{percentage === null ? '—' : percentage.toFixed(2) + '%'}</dd></div>
+        <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
+        <div><dt>Grade to date</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
+        <div><dt>Conduct</dt><dd className={percentage === null ? 'exam-conduct-badge default' :
+            percentage < 40 ? 'exam-conduct-badge fail' : percentage >= 90 ? 'exam-conduct-badge distinction' : 'exam-conduct-badge default'}>
+            {percentage === null ? '—' : conductFor(percentage)}</dd></div>
+      </dl>
+
+      <section className="exam-register" aria-label="Semester marks">
+        {terms.length ? <>
+          <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
+            {terms.map(value => <option key={value} value={value}>Semester {value}</option>)}
+          </select></label></div>
+          {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
+            <h3>Edit marks · {editor.subjectName}</h3>
+            <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
+            <label>Internal marks (out of 40)<input name="internal" type="number" min="0" max="40" defaultValue={editor.internalMark ?? ''} /></label>
+            <div className="exam-editor-actions"><button className="exam-primary" disabled={busy}>Save marks</button>
+              <button type="button" className="exam-secondary" disabled={busy} onClick={() => { setEditor(null); setError(''); }}>Cancel</button></div>
+          </form>}
+          {error && <p role="alert" className="forum-error" style={{ marginInline: '1rem' }}>{error}</p>}
+          <div className="exam-table-scroll"><table>
+            <caption className="sr-only">Semester {term} marks for {record.student.name}</caption>
+            <thead><tr><th>Subject</th><th>Weighted marks</th>{isAdmin && <th>Internal marks</th>}<th>Grade</th>{isAdmin && <th>Action</th>}</tr></thead>
+            <tbody>{rows.map(row => {
+              const score = scoreOf(row);
+              const grade = score === null ? null : gradeFor(score);
+              return <tr key={row.markId ?? row.subjectId}>
+                <th scope="row"><span>{displayCode(row)}</span>{row.subjectName}</th>
+                <td>{score === null ? row.score ?? '—' : score.toFixed(2) + ' / 100'}</td>
+                {isAdmin && <td>{row.internalMark == null ? 'Not recorded' : row.internalMark + ' / ' + (row.maxInternal ?? 40)}</td>}
+                <td><span className={'exam-grade ' + (grade === null ? 'pending' : grade === 'Fail' ? 'failed' : '')}>{grade ?? '—'}</span></td>
+                {isAdmin && <td><button type="button" className="exam-edit" disabled={busy} aria-label={'Edit marks for ' + row.subjectName} onClick={() => {
+                  if (row.subjectId != null) onEditSemester(record.student, Number(term));
+                  else { setEditor(row); setError(''); }
+                }}>Edit</button></td>}
+              </tr>;
+            })}</tbody>
+          </table></div>
+        </> : <p className="forum-empty" style={{ margin: '1rem' }}>No marks recorded.</p>}
+      </section>
+    </div>
+  );
 }
 
 function Marksheet({ record, canEdit, close }) {
@@ -295,7 +369,6 @@ function Marksheet({ record, canEdit, close }) {
   const termMarks = marks.filter(mark => Number(mark.semester) === semester);
   const bySubject = new Map(termMarks.map(mark => [mark.subjectId, mark]));
   const courses = subjects.filter(subject => Number(subject.semester) === semester);
-  // A published result remains readable if the separate subject catalogue is unavailable.
   const catalogIds = new Set(courses.map(subject => subject.id));
   for (const mark of termMarks) {
     if (!catalogIds.has(mark.subjectId)) courses.push({
@@ -330,7 +403,6 @@ function Marksheet({ record, canEdit, close }) {
         setSubjects(current => [...current.filter(item => item.id !== subject.id), subject]);
         setEditor(null);
         setMessage('Subject saved.');
-        // The API upserts by code. Re-read graded marks in case the subject's maxima or semester changed.
         try {
           const { data } = await api.get('/results/marks', { params: { studentId: record.student.id } });
           setMarks(data);
@@ -355,14 +427,14 @@ function Marksheet({ record, canEdit, close }) {
   }
 
   return (
-    <div className="exam-portal">
-      <header className="exam-record-head">
+    <div className="exam-portal forum-page">
+      <div className="forum-header results-record-head">
         <div>
-          <h2 id="results-heading" ref={heading} tabIndex={-1}>Semester results</h2>
+          <h2 id="results-heading" ref={heading} tabIndex={-1}>Semester Results</h2>
           <p>{record.student.name} <span aria-hidden="true">·</span> {record.student.registrationNumber}</p>
         </div>
         {close && <button className="exam-secondary" type="button" disabled={saving} onClick={close}>Close marksheet</button>}
-      </header>
+      </div>
 
       <dl className="exam-totals">
         <div><dt>Published marks</dt><dd>{max ? <>{total}<small> / {max}</small></> : '—'}</dd></div>
@@ -408,9 +480,9 @@ function Marksheet({ record, canEdit, close }) {
             </div>
           </form>
         )}
-        {error && <p role="alert" className="exam-error">{error}</p>}
-        {message && <p role="status" className="exam-notice">{message}</p>}
-        {catalogState === 'error' && <p role="alert" className="exam-error">The subject list could not be loaded.{' '}
+        {error && <p role="alert" className="forum-error" style={{ marginInline: '1rem' }}>{error}</p>}
+        {message && <p role="status" className="forum-notice" style={{ marginInline: '1rem' }}>{message}</p>}
+        {catalogState === 'error' && <p role="alert" className="forum-error" style={{ marginInline: '1rem' }}>The subject list could not be loaded.{' '}
           <button type="button" onClick={() => setCatalogVersion(n => n + 1)}>Try again</button></p>}
         {courses.length > 0 ? (
           <div className="exam-table-scroll" tabIndex={0} role="region" aria-label="Subject marks table">
@@ -430,7 +502,7 @@ function Marksheet({ record, canEdit, close }) {
               })}</tbody>
             </table>
           </div>
-        ) : catalogState !== 'error' && <p className="exam-empty" role="status">{catalogState === 'loading' ? 'Loading subjects…' : 'No subjects have been added for this semester.'}</p>}
+        ) : catalogState !== 'error' && <p className="forum-empty" style={{ margin: '1rem' }}>{catalogState === 'loading' ? 'Loading subjects…' : 'No subjects have been added for this semester.'}</p>}
       </section>
     </div>
   );

@@ -97,6 +97,17 @@ export class HallticketController {
     return this.hallticket.issue(req.user, dto.sessionId, dto.studentId);
   }
 
+  @Post('batch-issue')
+  @Roles(UserRole.ADMIN)
+  batchIssue(@Req() req: any, @Body() body: { departmentId: number; semester: number; studentIds: number[] }) {
+    const departmentId = Number(body?.departmentId);
+    const semester = Number(body?.semester);
+    if (!Number.isInteger(departmentId) || departmentId < 1) throw new BadRequestException('departmentId must be a positive integer');
+    if (!Number.isInteger(semester) || semester < 1 || semester > 8) throw new BadRequestException('semester must be between 1 and 8');
+    const studentIds = (Array.isArray(body?.studentIds) ? body.studentIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    return this.hallticket.batchIssue(req.user, departmentId, semester, studentIds);
+  }
+
   @Get('mine')
   @Roles(UserRole.STUDENT)
   mine(@Req() req: any) {
