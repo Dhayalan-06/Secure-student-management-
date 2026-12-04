@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import IssueResults from './IssueResults';
 import { api } from './services/api';
+import { choose } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 const student = { id: 3, name: 'Mira', registrationNumber: 'REG-3', department: 'CSE' };
@@ -91,7 +92,7 @@ async function openStudent() {
   render(<IssueResults />);
   expect(screen.queryByLabelText('Semester')).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: 'Issue Result' }));
-  fireEvent.change(screen.getByLabelText('Semester'), { target: { value: '1' } });
+  choose(screen.getByLabelText('Semester'), '1');
   return screen.findByLabelText('Mathematics internal marks');
 }
 
@@ -130,7 +131,7 @@ test('admin can add a department subject for semester 8', async () => {
   api.post.mockResolvedValue({ data: { ...subject, id: 8, semester: 8, name: 'Project', code: 'D2S8-PRJ' } });
   render(<IssueResults />);
   fireEvent.click(await screen.findByRole('button', { name: 'Issue Result' }));
-  fireEvent.change(screen.getByLabelText('Semester'), { target: { value: '8' } });
+  choose(screen.getByLabelText('Semester'), '8');
   fireEvent.click(await screen.findByRole('button', { name: 'Add semester 8 subject' }));
   fireEvent.change(screen.getByLabelText('Subject name'), { target: { value: 'Project' } });
   fireEvent.change(screen.getByLabelText('Subject code'), { target: { value: 'PRJ' } });

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ResultsPanel from './ResultsPanel';
 import { api } from './services/api';
+import { choose, optionLabels } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 const post = api.post as jest.Mock;
@@ -94,9 +95,9 @@ test('opens the latest released semester marksheet and switches to another relea
   // A legitimate zero internal is shown, not blanked.
   expect(within(sheet).getByText('0 / 40')).toBeInTheDocument();
   const picker = screen.getByLabelText('Semester');
-  expect(within(picker).getAllByRole('option').map((option) => option.textContent))
+  expect(optionLabels(picker))
     .toEqual(['Semester 1 (I)', 'Semester 2 (II)', 'Semester 3 (III)', 'Semester 4 (IV)', 'Semester 5 (V)', 'Semester 6 (VI)']);
-  fireEvent.change(picker, { target: { value: '3' } });
+  choose(picker, '3');
   const third = screen.getByRole('table', { name: 'Semester 3 marksheet for Test Student' });
   expect(within(third).getByText('Subject of semester 3')).toBeInTheDocument();
   expect(within(third).queryByText('Subject of semester 6')).not.toBeInTheDocument();
@@ -132,7 +133,7 @@ test('previews and downloads the selected semester and the CMM as PDFs', async (
   render(<ResultsPanel canEdit={false} isAdmin />);
   lookUp();
   await screen.findByRole('table', { name: 'Semester 8 marksheet for Test Student' });
-  fireEvent.change(screen.getByLabelText('Semester'), { target: { value: '5' } });
+  choose(screen.getByLabelText('Semester'), '5');
   fireEvent.click(screen.getByRole('button', { name: 'Preview semester 5 marksheet PDF' }));
   await waitFor(() => expect(open).toHaveBeenCalledWith('blob:results', '_blank', 'noopener'));
   expect(post).toHaveBeenCalledWith('/results/sheets/pdf', { registrationNumber: 'REG-014', kind: 'semester', semester: 5 },
@@ -205,7 +206,7 @@ test('shows the verified marksheet, switches semesters, and closes it without st
   expect(within(table).getByText('68.00 / 100')).toBeInTheDocument();
   expect(within(table).getByText('B+')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add subject' })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Semester'), { target: { value: '1' } });
+  choose(screen.getByLabelText('Semester'), '1');
   expect(screen.getByText('M101')).toBeVisible();
   expect(screen.queryByText('Pending')).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();

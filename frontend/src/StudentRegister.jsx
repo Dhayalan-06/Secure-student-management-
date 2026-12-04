@@ -5,6 +5,7 @@ import { DEPARTMENTS } from './departments';
 import StudentDashboard from './StudentDashboard';
 import CtaButton from './CtaButton';
 import './student-register.css';
+import Select from './Select.jsx';
 
 const blankStudent = { name: '', email: '', registrationNumber: '', department: '', age: '', currentSemester: 1 };
 const formFields = [
@@ -136,7 +137,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
               <label key={name}>
                 {label}
                 {type === 'select' ? (
-                  <select name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
+                  <Select name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
                     disabled={busy}
                     onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
                     <option value="">Select {name === 'currentSemester' ? 'a semester' : 'a department'}</option>
@@ -146,7 +147,7 @@ export default function StudentRegister({ role, onRecordsChanged }) {
                     {name !== 'currentSemester' && draft[name] && !attributes.options.includes(draft[name]) && (
                       <option key="current-value" value={draft[name]}>{draft[name]}</option>
                     )}
-                  </select>
+                  </Select>
                 ) : (
                   <input {...attributes} name={name} value={draft[name] ?? ''} required={name !== 'registrationNumber'}
                     disabled={busy} readOnly={!admin && (name === 'email' || name === 'registrationNumber')}

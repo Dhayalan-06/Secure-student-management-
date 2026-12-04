@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './services/api';
+import Select from './Select.jsx';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -263,13 +264,13 @@ function EditRow({ meta, value, invalid, disabled, subjects = [], onChange, onCl
         <label htmlFor={subjectId}>
           <span style={S.fieldLabel}>Subject</span>
           {subjects.length ? (
-            <select id={subjectId} style={{ ...S.editInput, borderColor: invalid ? 'var(--danger-text)' : 'var(--divider)' }}
+            <Select id={subjectId} 
               value={value?.subject ?? ''} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
               onChange={(e) => onChange('subject', e.target.value)} onFocus={focusOn} onBlur={focusOff}>
               <option value="">Choose subject</option>
               {value?.subject && !subjects.some((subject) => subject.name === value.subject) && <option value={value.subject}>{value.subject} (existing)</option>}
               {subjects.map((subject) => <option key={subject.id} value={subject.name}>{subject.code} — {subject.name}</option>)}
-            </select>
+            </Select>
           ) : (
             <input id={subjectId} style={{ ...S.editInput, borderColor: invalid ? 'var(--danger-text)' : 'var(--divider)' }}
               placeholder="e.g. Data Structures" maxLength={120} value={value?.subject ?? ''}
@@ -662,20 +663,20 @@ export default function Timetable({ isAdmin, isStudent }) {
         {isAdmin && (
           <div style={S.filterRow} role="group" aria-label="Timetable scope">
             <label style={S.filterLabel}>Session
-              <select style={S.select} value={session} disabled={saving} onChange={changeSession}>
+              <Select compact value={session} disabled={saving} onChange={changeSession}>
                 {sessions.all.map((s) => <option key={s} value={s}>{s}{s === sessions.current ? ' (current)' : ''}</option>)}
-              </select>
+              </Select>
             </label>
             <label style={{ ...S.filterLabel, marginLeft: 8 }}>Dept
-              <select style={S.select} value={departmentId} disabled={saving || departments.status !== 'ready'} onChange={changeScope(setDepartmentId)}>
+              <Select compact value={departmentId} disabled={saving || departments.status !== 'ready'} onChange={changeScope(setDepartmentId)}>
                 {departments.status === 'loading' && <option value="">Loading…</option>}
                 {departments.list.map((d) => <option key={d.id} value={String(d.id)}>{d.name}</option>)}
-              </select>
+              </Select>
             </label>
             <label style={{ ...S.filterLabel, marginLeft: 8 }}>Semester
-              <select style={S.select} value={semester} disabled={saving} onChange={changeScope(setSemester)}>
+              <Select compact value={semester} disabled={saving} onChange={changeScope(setSemester)}>
                 {SEMESTERS.map((n) => <option key={n} value={String(n)}>{ROMAN[n - 1]}</option>)}
-              </select>
+              </Select>
             </label>
             <button type="button" style={{ ...S.navBtn, marginLeft: 8 }} disabled={saving || load.status === 'loading' || !departmentId}
               onClick={() => { if (confirmDiscard()) { setNotice(null); setLoadAttempt((n) => n + 1); } }}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './services/api';
+import Select from './Select.jsx';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
@@ -156,9 +157,9 @@ export function SemesterMarksheet({ sheets, semester, onSemesterChange }) {
     <>
       <div className="rs-toolbar">
         <label>Semester
-          <select value={sheet.semester} onChange={(event) => onSemesterChange(Number(event.target.value))}>
+          <Select compact value={sheet.semester} onChange={(event) => onSemesterChange(Number(event.target.value))}>
             {sheets.semesters.map((item) => <option key={item.semester} value={item.semester}>{semesterName(item.semester)}</option>)}
-          </select>
+          </Select>
         </label>
         <PdfActions registrationNumber={student.registrationNumber} studentName={student.name}
           kind="semester" semester={sheet.semester} label={`semester ${sheet.semester} marksheet`} />

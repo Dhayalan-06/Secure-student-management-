@@ -46,7 +46,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
       }
     }}>
       <label htmlFor="fee-student" className="block">Student</label>
-      <div className="fee-combobox-trigger mt-1 flex border border-control bg-surface">
+      <div className={`dropdown-trigger dropdown mt-1 flex ${open ? 'open' : ''}`}>
         <input
           ref={inputRef}
           id="fee-student"
@@ -55,7 +55,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
           aria-expanded={open}
           aria-controls="fee-student-options"
           aria-activedescendant={open && matches[activeIndex] ? `fee-student-option-${matches[activeIndex].id}` : undefined}
-          className="min-w-0 flex-1 rounded-l-xl bg-transparent p-3 text-sm font-normal outline-none"
+          className="dropdown-input"
           placeholder="Select or search a student"
           autoComplete="off"
           value={open ? query : selected ? `${selected.name} (#${selected.id})` : ''}
@@ -72,7 +72,7 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
           type="button"
           aria-label="Show students"
           aria-expanded={open}
-          className="px-3 text-muted cursor-pointer"
+          className="dropdown-icon"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (open) setOpen(false);
@@ -88,23 +88,23 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
         </button>
       </div>
       {open && (
-        <div id="fee-student-options" role="listbox" aria-label="Students" className="fee-combobox-list absolute z-20 mt-1.5 max-h-60 w-full overflow-y-auto p-1.5">
-          {status === 'loading' && <p className="p-2 text-muted">Loading students…</p>}
-          {status === 'error' && <p className="p-2 text-muted">Failed to load students</p>}
-          {status === 'ready' && matches.length === 0 && <p className="p-2 text-muted">No students found</p>}
+        <div id="fee-student-options" role="listbox" aria-label="Students" className="dropdown-list">
+          {status === 'loading' && <p className="dropdown-empty">Loading students…</p>}
+          {status === 'error' && <p className="dropdown-empty">Failed to load students</p>}
+          {status === 'ready' && matches.length === 0 && <p className="dropdown-empty">No students found</p>}
           {status === 'ready' && matches.map((student, index) => (
             <div
               key={student.id}
               id={`fee-student-option-${student.id}`}
               role="option"
               aria-selected={String(value) === String(student.id)}
-              className={`fee-combobox-option cursor-pointer px-3 py-2 font-normal${index === activeIndex ? ' is-active' : ''}`}
+              className={`dropdown-option${index === activeIndex ? ' active' : ''}${String(value) === String(student.id) ? ' selected' : ''}`}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => choose(student)}
             >
-              <span>{student.name}</span>
-              <span className="ml-1.5 text-xs text-muted">(#{student.id})</span>
+              <span className="dropdown-option-label">{student.name}</span>
+              <span className="dropdown-option-meta">(#{student.id})</span>
             </div>
           ))}
         </div>

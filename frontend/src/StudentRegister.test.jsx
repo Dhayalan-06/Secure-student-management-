@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StudentRegister from './StudentRegister';
 import { api } from './services/api';
+import { choose } from './testSelect.js';
 
 jest.mock('./student-register.css', () => ({}));
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), patch: jest.fn(), post: jest.fn(), delete: jest.fn() } }));
@@ -45,7 +46,7 @@ it('updates the current semester from the student edit form', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Ananya Rao' }));
   const semester = screen.getByLabelText('Current semester');
   expect(semester).toHaveValue('3');
-  fireEvent.change(semester, { target: { value: '6' } });
+  choose(semester, '6');
   fireEvent.click(screen.getByRole('button', { name: 'Save record' }));
 
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/students/80',

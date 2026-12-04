@@ -5,6 +5,7 @@ import InteractiveCTAButton from './InteractiveCTAButton';
 import { GoogleLogin } from '@react-oauth/google';
 import { ThemeSwitch } from './ThemeSwitch';
 import { DEPARTMENTS } from './departments';
+import Select from './Select.jsx';
 
 function UniversityLogo({ size = 36 }) {
   return <img src="/brand/xyz-logo-128.png" alt="" width={size} height={size} className="shrink-0 drop-shadow-sm" />;
@@ -164,9 +165,8 @@ export default function AuthPage({
                     <label htmlFor="auth-department" className="auth-label">
                       Department
                     </label>
-                    <select
+                    <Select
                       id="auth-department"
-                      className={inputCls}
                       required
                       value={registrationProfile.department}
                       onChange={(e) => {
@@ -178,7 +178,7 @@ export default function AuthPage({
                       {DEPARTMENTS.map((department) => (
                         <option key={department} value={department}>{department}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div>
                     <label htmlFor="auth-age" className="auth-label">Age</label>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import CtaButton from './CtaButton';
+import Select from './Select.jsx';
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -110,10 +111,10 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
         {canChooseDepartment && (
           <label className="mat-filter-field">
             <span>Department</span>
-            <select value={department} onChange={(e) => { setDepartment(e.target.value); setSemester(''); }}>
+            <Select value={department} onChange={(e) => { setDepartment(e.target.value); setSemester(''); }}>
               <option value="">All departments</option>
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
+            </Select>
           </label>
         )}
         {isStudent && ownProfile && (
@@ -124,17 +125,17 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
         )}
         <label className="mat-filter-field">
           <span>Semester</span>
-          <select value={semester} onChange={(e) => setSemester(e.target.value)} disabled={canChooseDepartment && !department}>
+          <Select value={semester} onChange={(e) => setSemester(e.target.value)} disabled={canChooseDepartment && !department}>
             <option value="">Pick semester</option>
             {(isStudent ? studentSemesters : SEMESTERS).map((n) => <option key={n} value={n}>Semester {n}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="mat-filter-field">
           <span>Subject</span>
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} disabled={subjectsStatus !== 'ready' || !subjects.length}>
+          <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} disabled={subjectsStatus !== 'ready' || !subjects.length}>
             <option value="">{subjectsStatus === 'loading' ? 'Loading…' : 'Pick subject'}</option>
             {subjects.map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
-          </select>
+          </Select>
         </label>
       </div>
 
@@ -239,9 +240,9 @@ function PyqModelPapers({ isAdmin, subjectId, papers, status, onRead, onDownload
       {status === 'ready' && papers.length > 0 && (
         <>
           <label className="forum-paper-select">Choose a paper
-            <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+            <Select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
               {papers.map((p) => <option key={p.id} value={p.id}>{paperLabel(p)}</option>)}
-            </select>
+            </Select>
           </label>
           {selected && (
             <div className="forum-paper-actions">
@@ -315,10 +316,10 @@ function PaperForm({ subjectId, editing, onDone, setError }) {
   return (
     <form className="forum-form" onSubmit={submit}>
       <label>Paper type
-        <select value={paperType} onChange={(e) => setPaperType(e.target.value)} disabled={Boolean(editing)}>
+        <Select value={paperType} onChange={(e) => setPaperType(e.target.value)} disabled={Boolean(editing)}>
           <option value="pyq">Previous Year Paper</option>
           <option value="model">Practice Paper</option>
-        </select>
+        </Select>
       </label>
       <label>Year / session label (optional)<input value={paperLabel} onChange={(e) => setPaperLabel(e.target.value)} maxLength={120} placeholder="e.g. Nov 2025" /></label>
       <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={2} maxLength={200} placeholder="e.g. Practice Paper 1" /></label>

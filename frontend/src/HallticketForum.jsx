@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import CtaButton from './CtaButton';
+import Select from './Select.jsx';
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -213,16 +214,16 @@ function BatchIssuePanel({ setError, setMessage }) {
         )}
         <form className="forum-form" onSubmit={handleIssue}>
           <label>Department
-            <select value={deptId} onChange={(e) => setDeptId(e.target.value)} required>
+            <Select value={deptId} onChange={(e) => setDeptId(e.target.value)} required>
               <option value="">Select department</option>
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label>Semester
-            <select value={semester} onChange={(e) => setSemester(e.target.value)} required>
+            <Select value={semester} onChange={(e) => setSemester(e.target.value)} required>
               <option value="">Select semester</option>
               {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
-            </select>
+            </Select>
           </label>
 
           {deptId && semester && (

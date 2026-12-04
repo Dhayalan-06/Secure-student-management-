@@ -3,6 +3,7 @@ import ResultsPanel from './ResultsPanel';
 import { DEFAULT_PAGE_SIZE, PageNavigation, PageSizeControl } from './TablePagination';
 import { api } from './services/api';
 import { conductFor, gradeFor } from './resultGrades';
+import Select from './Select.jsx';
 
 const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
 const errorText = (error) => {
@@ -241,10 +242,10 @@ export default function IssueResults({ initialEdit = null }) {
       <div className="student-register__header"><h3>{selected.name} · {selected.registrationNumber || 'Registration number unassigned'}</h3>
         <button type="button" className="student-register__secondary" disabled={busy} onClick={() => setSelected(null)}>Close</button></div>
       <div className="student-register__fields">
-        <label>Semester<select disabled={busy} value={semester} onChange={(event) => setSemester(event.target.value)}><option value="">Select semester</option>
-          {semesters.map((number) => <option key={number} value={number}>Semester {number}</option>)}</select></label>
-        <label>Department<select disabled={busy} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>
-          {departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Semester<Select disabled={busy} value={semester} onChange={(event) => setSemester(event.target.value)}><option value="">Select semester</option>
+          {semesters.map((number) => <option key={number} value={number}>Semester {number}</option>)}</Select></label>
+        <label>Department<Select disabled={busy} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>
+          {departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
       </div>
       {semester && departmentId && <>
         <p>Result status: <strong className={'publish-status publish-status--' + (status === 'Published' ? 'published' : status === 'Draft' ? 'draft' : 'none')}>{status}</strong></p>

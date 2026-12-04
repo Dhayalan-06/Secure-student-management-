@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import AuthPage from './AuthPage';
+import { choose, optionValues } from './testSelect.js';
 
 // Mock Google OAuth
 jest.mock('@react-oauth/google', () => ({
@@ -109,8 +110,8 @@ describe('AuthPage component', () => {
     const department = screen.getByRole('combobox', { name: 'Department' });
     expect(department).toBeRequired();
     expect(department).toHaveValue('');
-    expect([...department.options].map((option) => option.value)).toEqual(['', 'CSE', 'IT', 'CIVIL', 'EEE', 'ECE', 'MECH']);
-    fireEvent.change(department, { target: { value: 'CSE' } });
+    expect(optionValues(department)).toEqual(['', 'CSE', 'IT', 'CIVIL', 'EEE', 'ECE', 'MECH']);
+    choose(department, 'CSE');
     expect(defaultProps.setRegistrationProfile).toHaveBeenCalledWith(expect.any(Function));
     expect(defaultProps.setRegistrationProfile.mock.calls.at(-1)[0]({ department: '' })).toEqual({ department: 'CSE' });
     expect(screen.getByPlaceholderText('20')).toBeInTheDocument();

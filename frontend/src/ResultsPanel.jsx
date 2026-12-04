@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { gradeFor, conductFor } from './resultGrades';
 import { ConsolidatedMemo, SemesterMarksheet, useResultSheets } from './ResultSheets';
+import Select from './Select.jsx';
 
 const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -302,9 +303,9 @@ function ReleasedMarksheet({ record, released, isAdmin, onClose, onEditSemester,
 
       <section className="exam-register" aria-label="Semester marks">
         {terms.length ? <>
-          <div className="exam-toolbar"><label>Semester <select disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
+          <div className="exam-toolbar"><label>Semester <Select compact disabled={busy} value={term} onChange={e => { setTerm(e.target.value); setEditor(null); setError(''); }}>
             {terms.map(value => <option key={value} value={value}>Semester {value}</option>)}
-          </select></label></div>
+          </Select></label></div>
           {isAdmin && editor && <form key={editor.markId} className="exam-editor" onSubmit={save}>
             <h3>Edit marks · {editor.subjectName}</h3>
             <label>Course marks (out of 100)<input name="score" type="number" min="0" max="100" required defaultValue={editor.score} /></label>
@@ -449,11 +450,11 @@ function Marksheet({ record, canEdit, close }) {
 
       <section className="exam-register" aria-label="Semester marks">
         <div className="exam-toolbar">
-          <label>Semester <select value={semester} disabled={saving} onChange={event => {
+          <label>Semester <Select compact value={semester} disabled={saving} onChange={event => {
             setSemester(Number(event.target.value)); changeEditor(null);
           }}>
             {semesters.map(n => <option key={n} value={n}>Semester {n}</option>)}
-          </select></label>
+          </Select></label>
           {canEdit && !editor && <button className="exam-secondary" type="button" disabled={catalogState === 'loading'}
             onClick={() => changeEditor('subject')}>Add subject</button>}
         </div>

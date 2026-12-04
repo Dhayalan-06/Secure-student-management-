@@ -14,6 +14,7 @@ import Timetable from './Timetable';
 import './registry.css';
 import './results.css';
 import './forum.css';
+import Select from './Select.jsx';
 
 const emptyRegistrationProfile = {
   name: '',
@@ -674,8 +675,8 @@ export default function App() {
                     />
                     <label className="text-sm font-medium text-foreground">
                       Fee Type
-                      <select
-                        className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
+                      <Select
+                        className="mt-1"
                         required
                         value={feeForm.feeType}
                         onChange={(e) => {
@@ -691,12 +692,12 @@ export default function App() {
                         <option value="">Select fee type</option>
                         <option value="Tuition Fee">Tuition Fee</option>
                         <option value="Exam Fee">Exam Fee</option>
-                      </select>
+                      </Select>
                     </label>
                     <label className="text-sm font-medium text-foreground">
                       Department
-                      <select
-                        className="mt-1 w-full rounded-xl border border-control bg-surface p-3 text-sm focus:border-blue-500 focus:outline-none"
+                      <Select
+                        className="mt-1"
                         required
                         value={feeForm.department}
                         onChange={(e) => {
@@ -712,7 +713,7 @@ export default function App() {
                         <option value="EEE">EEE</option>
                         <option value="ECE">ECE</option>
                         <option value="MECH">MECH</option>
-                      </select>
+                      </Select>
                     </label>
                     {feeForm.feeType === 'Exam Fee' && (
                       <div>
@@ -784,16 +785,16 @@ export default function App() {
                     className="min-w-0 flex-1 rounded-xl border border-control bg-surface p-2 text-sm focus:border-blue-500 focus:outline-none"
                     aria-label="Search fees"
                   />
-                  <select
+                  <Select
                     value={feeStatusFilter}
                     onChange={(e) => { setFeeStatusFilter(e.target.value); setFeePage(1); }}
-                    className="rounded-xl border border-control bg-surface p-2 text-sm focus:border-blue-500 focus:outline-none"
+                    compact
                     aria-label="Filter by status"
                   >
                     <option value="">All statuses</option>
                     <option value="PENDING">Pending</option>
                     <option value="PAID">Paid</option>
-                  </select>
+                  </Select>
                   <label className="flex items-center gap-2 text-sm text-muted" htmlFor="fee-page-size">
                     <span className="sr-only">Rows per page</span>
                     Rows per page

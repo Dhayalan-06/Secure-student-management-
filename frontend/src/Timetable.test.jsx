@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Timetable from './Timetable';
 import { api } from './services/api';
+import { choose, optionLabels } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }));
 
@@ -64,7 +65,9 @@ test('class timetable offers department semester subjects and an explicit shuffl
   })));
   await screen.findByText(/Saved · Civil/);
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Wednesday' }));
-  expect(screen.getAllByRole('option', { name: 'CE301 — Surveying' })).toHaveLength(8);
+  const subjectPickers = [...document.querySelectorAll('button[id^="tt-subject-"]')];
+  expect(subjectPickers).toHaveLength(8);
+  subjectPickers.forEach((picker) => expect(optionLabels(picker)).toContain('CE301 — Surveying'));
 });
 
 test('Edit day works before a subject-based class week has been saved', async () => {
@@ -77,7 +80,7 @@ test('Edit day works before a subject-based class week has been saved', async ()
   render(<Timetable isAdmin />);
   await screen.findByText(/No timetable saved yet for Civil/);
   fireEvent.click(screen.getByRole('button', { name: 'Edit Wednesday' }));
-  fireEvent.change(document.getElementById('tt-subject-1'), { target: { value: 'Surveying' } });
+  choose(document.getElementById('tt-subject-1'), 'Surveying');
   const updated = week(); updated[2][0] = { subject: 'Surveying', teacher: '', type: 'theory' };
   api.put.mockResolvedValueOnce({ data: { academicSession: '2026-27', departmentId: 2, departmentName: 'Civil', semester: 1,
     saved: true, subjects, suggestedDays, days: updated } });
@@ -120,7 +123,7 @@ test('changing academic session moves the calendar to a matching date', async ()
   adminData();
   render(<Timetable isAdmin />);
   await screen.findByText(/Saved · CSE/);
-  fireEvent.change(screen.getByLabelText('Session'), { target: { value: '2025-26' } });
+  choose(screen.getByLabelText('Session'), '2025-26');
   expect(screen.getByRole('button', { name: 'Tuesday, 2 December 2025' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(api.get).toHaveBeenCalledWith('/timetable', expect.objectContaining({
     params: expect.objectContaining({ academicSession: '2025-26' }),
