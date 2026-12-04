@@ -28,13 +28,13 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
       .mockResolvedValueOnce(imported)
       .mockResolvedValueOnce([{ branch }]);
   }
-  // Two imported subjects per semester; 30 internal + 70 exam × 0.6 = 72 (A) and a plain 85 (A+).
+  // Two imported subjects per semester; 30 internal + 70 exam Ã— 0.6 = 72 (A) and a plain 85 (A+).
   const importedTerms = (semesters: number[]) => semesters.flatMap(semester => [
     { markId: semester * 10 + 1, semester, subjectCode: `MA${semester}01`, subjectName: `Maths ${semester}`, score: 70, internalMark: 30 },
     { markId: semester * 10 + 2, semester, subjectCode: `PH${semester}02`, subjectName: `Physics ${semester}`, score: 85, internalMark: null },
   ]);
 
-  it('offers the CMM for a student with all 8 imported semesters and lists them 1 → 8', async () => {
+  it('offers the CMM for a student with all 8 imported semesters and lists them 1 â†’ 8', async () => {
     stub([], importedTerms([8, 3, 1, 2, 5, 4, 7, 6]));
     const sheets = await results.sheets(admin, '820321205001');
     expect(sheets.releasedSemesters).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -97,7 +97,7 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
     expect(sheets.releasedSemesters).toEqual([1, 2, 3, 4, 5, 6, 8]);
     expect(sheets.cmm).toMatchObject({ available: false, missingSemesters: [7] });
     const eighth = sheets.semesters.find(sheet => sheet.semester === 8)!;
-    // A legitimate zero internal survives: 0 + 72 × 0.75 = 54.
+    // A legitimate zero internal survives: 0 + 72 Ã— 0.75 = 54.
     expect(eighth).toMatchObject({ source: 'published', rows: [
       { subjectCode: 'EE3801', subjectName: 'Project Work', internal: 0, maxInternal: 40, external: 72, maxExternal: 80, total: 54, grade: 'B' },
     ] });
@@ -150,7 +150,7 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
   });
 
   it('exposes both endpoints to students, staff and admins', () => {
-    const roles = [UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF];
+    const roles = [UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF, UserRole.DEPARTMENT_HEAD];
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.sheets)).toEqual(roles);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.sheetPdf)).toEqual(roles);
   });

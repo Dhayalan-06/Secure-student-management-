@@ -4,6 +4,7 @@ import { api } from './services/api';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CAL_DAY_NAMES = [...DAY_NAMES, 'Sun'];
 const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
@@ -22,15 +23,9 @@ const PERIOD_META = [
   { p: 8, time: '4:00–4:50' },
 ];
 
-const PALETTES = [
-  { bg: 'var(--accent-tint)', fg: 'var(--link)' },
-  { bg: 'var(--success-surface)', fg: 'var(--success-text)' },
-  { bg: 'var(--warning-surface)', fg: 'var(--warning-text)' },
-  { bg: '#ece8f5', fg: '#5b3fa0' },
-  { bg: '#e5f0fb', fg: '#1e4d80' },
-  { bg: 'var(--raised)', fg: 'var(--muted)' },
-  { bg: '#f0f5e8', fg: '#3a5a20' },
-  { bg: '#fde8f0', fg: '#8a2050' },
+const SUBJECT_TONES = [
+  'var(--accent)', 'var(--link)', 'var(--success-text)', 'var(--warning-text)',
+  '#a87bd9', '#6ba3e0', '#8ca75b', '#d680a4',
 ];
 
 function errorMessage(error, fallback) {
@@ -39,6 +34,7 @@ function errorMessage(error, fallback) {
 }
 
 function sessionLabel(start) { return `${start}-${String((start + 1) % 100).padStart(2, '0')}`; }
+function sessionForDate(date) { return sessionLabel(date.getMonth() >= 5 ? date.getFullYear() : date.getFullYear() - 1); }
 function academicSessions(now = new Date()) {
   const current = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1;
   return { current: sessionLabel(current), all: [1, 0, -1, -2, -3].map((offset) => sessionLabel(current + offset)) };
@@ -47,10 +43,14 @@ function academicSessions(now = new Date()) {
 function subjectColor(name) {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) & 0x7fffffff;
-  return PALETTES[h % PALETTES.length];
+  const tone = SUBJECT_TONES[h % SUBJECT_TONES.length];
+  return {
+    bg: `color-mix(in srgb, var(--raised) 88%, ${tone})`,
+    fg: `color-mix(in srgb, var(--foreground) 60%, ${tone})`,
+  };
 }
 
-/** Returns weeks for the month, only including days in that month (no adjacent-month fill). */
+/** Monday-first calendar weeks, including Sunday and padding outside the month. */
 function calendarWeeks(year, month) {
   const weeks = [];
   const first = new Date(year, month, 1);
@@ -61,13 +61,9 @@ function calendarWeeks(year, month) {
   let week = Array(offset).fill(null); // null = placeholder (no button)
   for (let d = 1; d <= last.getDate(); d++) {
     const date = new Date(year, month, d);
-    if (date.getDay() !== 0) { // skip Sunday
-      week.push(date);
-    }
-    // End of Sat or end of month
-    if (date.getDay() === 6 || d === last.getDate()) {
-      // Pad to 6 columns if partial last row
-      while (week.length < 6) week.push(null);
+    week.push(date);
+    if (date.getDay() === 0 || d === last.getDate()) {
+      while (week.length < 7) week.push(null);
       weeks.push(week);
       week = [];
     }
@@ -84,20 +80,19 @@ function sameDay(a, b) {
 function addDays(date, days) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
-  if (next.getDay() === 0) next.setDate(next.getDate() + (days < 0 ? -1 : 1));
   return next;
 }
 function addMonths(date, months) {
   const next = new Date(date.getFullYear(), date.getMonth() + months, 1);
   const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
   next.setDate(Math.min(date.getDate(), lastDay));
-  return next.getDay() === 0 ? addDays(next, 1) : next;
+  return next;
 }
-/** Monday of the week containing date (Sunday shifts to next Monday). */
+/** Monday of the week containing date. */
 function weekStart(date) {
   const d = new Date(date);
   const dow = d.getDay();
-  const toMon = dow === 0 ? 1 : -(dow - 1);
+  const toMon = dow === 0 ? -6 : -(dow - 1);
   d.setDate(d.getDate() + toMon);
   return d;
 }
@@ -106,6 +101,7 @@ function weekDaysOf(date) {
   return Array.from({ length: 6 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d; });
 }
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const sqlDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ── Style tokens ──────────────────────────────────────────────────────────────
 const neu_raised = '3px 3px 7px rgba(80,40,30,0.13), -2px -2px 5px rgba(255,245,238,0.65)';
@@ -145,12 +141,12 @@ const S = {
     fontFamily: 'var(--font-body)', fontWeight: 600, boxShadow: neu_raised,
     transition: 'box-shadow 0.13s, transform 0.1s',
   },
-  dayHeaders: { display: 'grid', gridTemplateColumns: 'repeat(6,minmax(0,1fr))', gap: 3, marginBottom: 4 },
+  dayHeaders: { display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 3, marginBottom: 4 },
   dayHd: {
     textAlign: 'center', fontSize: '0.63rem', fontWeight: 700, letterSpacing: '0.08em',
     textTransform: 'uppercase', color: 'var(--muted)', padding: '3px 0',
   },
-  weekRow: { display: 'grid', gridTemplateColumns: 'repeat(6,minmax(0,1fr))', gap: 3, marginBottom: 3 },
+  weekRow: { display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 3, marginBottom: 3 },
   // Weekly grid
   gridWrap: { overflowX: 'auto', margin: '0 24px', borderTop: '1px solid var(--divider)', paddingTop: 16, paddingBottom: 4 },
   // Day detail (edit)
@@ -175,9 +171,9 @@ const S = {
     fontWeight: 600, fontSize: '0.83rem', cursor: 'pointer', boxShadow: neu_raised, transition: 'box-shadow 0.13s',
   },
   editDayBtn: {
-    background: 'var(--surface)', color: 'var(--accent)', border: '1.5px solid var(--accent)',
-    borderRadius: 'var(--radius-pill)', padding: '5px 15px', fontFamily: 'var(--font-heading)',
-    fontWeight: 700, fontSize: '0.78rem', letterSpacing: '0.04em', cursor: 'pointer', boxShadow: neu_raised,
+    background: 'var(--accent)', color: '#28191c', border: '1.5px solid var(--accent)',
+    borderRadius: 'var(--radius-pill)', padding: '8px 18px', fontFamily: 'var(--font-heading)',
+    fontWeight: 700, fontSize: '0.85rem', letterSpacing: '0.02em', cursor: 'pointer', boxShadow: neu_raised,
     transition: 'background 0.13s, color 0.13s',
   },
   clearBtn: {
@@ -220,9 +216,7 @@ function ReadRow({ meta, slot, past }) {
       {slot ? (
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: 'var(--radius-pill)', background: col.bg, color: col.fg }}>
-              {slot.type === 'lab' ? 'Lab' : 'Theory'}
-            </span>
+            {slot.type === 'lab' && <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: 'var(--radius-pill)', background: col.bg, color: col.fg }}>Lab</span>}
             <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.9rem', color: 'var(--foreground)', overflowWrap: 'anywhere' }}>{slot.subject}</span>
           </div>
           {slot.teacher && <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 3 }}>{slot.teacher}</div>}
@@ -234,7 +228,7 @@ function ReadRow({ meta, slot, past }) {
   );
 }
 
-function EditRow({ meta, value, invalid, disabled, onChange, onClear }) {
+function EditRow({ meta, value, invalid, disabled, subjects = [], onChange, onClear }) {
   const type = value?.type ?? 'theory';
   const hasData = Boolean(value && (value.subject || value.teacher));
   const subjectId = `tt-subject-${meta.p}`;
@@ -268,10 +262,20 @@ function EditRow({ meta, value, invalid, disabled, onChange, onClear }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         <label htmlFor={subjectId}>
           <span style={S.fieldLabel}>Subject</span>
-          <input id={subjectId} style={{ ...S.editInput, borderColor: invalid ? 'var(--danger-text)' : 'var(--divider)' }}
-            placeholder="e.g. Data Structures" maxLength={120} value={value?.subject ?? ''}
-            aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
-            onChange={(e) => onChange('subject', e.target.value)} onFocus={focusOn} onBlur={focusOff} />
+          {subjects.length ? (
+            <select id={subjectId} style={{ ...S.editInput, borderColor: invalid ? 'var(--danger-text)' : 'var(--divider)' }}
+              value={value?.subject ?? ''} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+              onChange={(e) => onChange('subject', e.target.value)} onFocus={focusOn} onBlur={focusOff}>
+              <option value="">Choose subject</option>
+              {value?.subject && !subjects.some((subject) => subject.name === value.subject) && <option value={value.subject}>{value.subject} (existing)</option>}
+              {subjects.map((subject) => <option key={subject.id} value={subject.name}>{subject.code} — {subject.name}</option>)}
+            </select>
+          ) : (
+            <input id={subjectId} style={{ ...S.editInput, borderColor: invalid ? 'var(--danger-text)' : 'var(--divider)' }}
+              placeholder="e.g. Data Structures" maxLength={120} value={value?.subject ?? ''}
+              aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+              onChange={(e) => onChange('subject', e.target.value)} onFocus={focusOn} onBlur={focusOff} />
+          )}
         </label>
         <label>
           <span style={S.fieldLabel}>Teacher</span>
@@ -317,7 +321,7 @@ function Calendar({ today, selected, viewYear, viewMonth, onSelect, onMonth }) {
       </div>
       <p className="sr-only" id="tt-cal-help">Arrow keys move between days; Page Up/Down changes month.</p>
       <div style={S.dayHeaders} aria-hidden="true">
-        {DAY_NAMES.map((d) => <div key={d} style={S.dayHd}>{d}</div>)}
+        {CAL_DAY_NAMES.map((d) => <div key={d} style={S.dayHd}>{d}</div>)}
       </div>
       <div role="group" aria-label={`${MONTH_NAMES[viewMonth]} ${viewYear}`} aria-describedby="tt-cal-help">
         {weeks.map((week, wi) => (
@@ -379,9 +383,7 @@ function WeekGrid({ weekDays, today, selected, schedule, onSelect }) {
       }}>
         {slot ? (
           <div style={{ borderRadius: 'var(--radius-sm)', padding: '5px 7px', background: col.bg, borderLeft: `3px solid ${col.fg}` }}>
-            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: col.fg, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              {slot.type === 'lab' ? 'Lab' : 'Theory'}
-            </div>
+            {slot.type === 'lab' && <div style={{ fontSize: '0.68rem', fontWeight: 700, color: col.fg, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Lab</div>}
             <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.82rem', color: 'var(--foreground)', overflowWrap: 'anywhere', marginTop: 2 }}>{slot.subject}</div>
             {slot.teacher && <div style={{ fontSize: '0.68rem', color: 'var(--muted)', marginTop: 2 }}>{slot.teacher}</div>}
           </div>
@@ -464,7 +466,7 @@ export default function Timetable({ isAdmin, isStudent }) {
   const sessions = useMemo(() => academicSessions(today), [today]);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [selected, setSelected] = useState(today.getDay() === 0 ? addDays(today, 1) : today);
+  const [selected, setSelected] = useState(today);
 
   // Admin scope filters.
   const [session, setSession] = useState(sessions.current);
@@ -481,6 +483,7 @@ export default function Timetable({ isAdmin, isStudent }) {
   const [notice, setNotice] = useState(null);
 
   const editMode = editDraft !== null;
+  const selectedWeekStart = sqlDate(weekDaysOf(selected)[0]);
   const dayOfWeek = selected.getDay() === 0 ? null : selected.getDay() - 1;
   const dirty = editMode && JSON.stringify(editDraft) !== JSON.stringify(
     load.data?.days?.[dayOfWeek ?? 0] ?? []
@@ -502,14 +505,17 @@ export default function Timetable({ isAdmin, isStudent }) {
 
   useEffect(() => {
     if (!isAdmin && !isStudent) return undefined;
-    if (isAdmin && !departmentId) return undefined;
+    if (isAdmin && !departmentId) {
+      setLoad({ status: 'idle', data: null, error: '' });
+      return undefined;
+    }
     const controller = new AbortController();
     setLoad({ status: 'loading', data: null, error: '' });
     setEditDraft(null);
     setInvalid([]);
     const request = isAdmin
-      ? api.get('/timetable', { params: { academicSession: session, departmentId, semester }, signal: controller.signal })
-      : api.get('/timetable/mine', { signal: controller.signal });
+      ? api.get('/timetable', { params: { academicSession: session, departmentId, semester, weekStart: selectedWeekStart }, signal: controller.signal })
+      : api.get('/timetable/mine', { params: { weekStart: selectedWeekStart }, signal: controller.signal });
     request
       .then(({ data }) => {
         if (controller.signal.aborted) return;
@@ -520,7 +526,7 @@ export default function Timetable({ isAdmin, isStudent }) {
         if (!controller.signal.aborted) setLoad({ status: 'error', data: null, error: errorMessage(e, 'Could not load the timetable.') });
       });
     return () => controller.abort();
-  }, [isAdmin, isStudent, session, departmentId, semester, loadAttempt]);
+  }, [isAdmin, isStudent, session, departmentId, semester, selectedWeekStart, loadAttempt]);
 
   const schedule = load.status === 'ready' && Array.isArray(load.data?.days) ? load.data.days : null;
   const weekDays = useMemo(() => weekDaysOf(selected), [selected]);
@@ -537,7 +543,9 @@ export default function Timetable({ isAdmin, isStudent }) {
       setEditDraft(null);
       setInvalid([]);
     }
+    if (!sameDay(date, selected)) setNotice(null);
     setSelected(date);
+    if (isAdmin) setSession(sessionForDate(date));
     if (date.getMonth() !== viewMonth || date.getFullYear() !== viewYear) {
       setViewYear(date.getFullYear());
       setViewMonth(date.getMonth());
@@ -545,8 +553,8 @@ export default function Timetable({ isAdmin, isStudent }) {
   }
   function changeMonth(delta) {
     const next = new Date(viewYear, viewMonth + delta, 1);
-    setViewYear(next.getFullYear());
-    setViewMonth(next.getMonth());
+    const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    selectDay(new Date(next.getFullYear(), next.getMonth(), Math.min(selected.getDate(), lastDay)));
   }
   function changeScope(setter) {
     return (event) => {
@@ -554,6 +562,19 @@ export default function Timetable({ isAdmin, isStudent }) {
       setNotice(null);
       setter(event.target.value);
     };
+  }
+  function changeSession(event) {
+    if (!confirmDiscard()) return;
+    const nextSession = event.target.value;
+    const startYear = Number(nextSession.slice(0, 4));
+    const year = selected.getMonth() >= 5 ? startYear : startYear + 1;
+    const lastDay = new Date(year, selected.getMonth() + 1, 0).getDate();
+    const date = new Date(year, selected.getMonth(), Math.min(selected.getDate(), lastDay));
+    setNotice(null);
+    setSession(nextSession);
+    setSelected(date);
+    setViewYear(date.getFullYear());
+    setViewMonth(date.getMonth());
   }
 
   function enterEdit() {
@@ -596,14 +617,35 @@ export default function Timetable({ isAdmin, isStudent }) {
     }
     setSaving(true);
     setNotice(null);
-    const days = load.data.days.map((periods, d) => (d === dayOfWeek ? cleaned : periods));
     try {
-      const { data } = await api.put('/timetable', { academicSession: session, departmentId: Number(departmentId), semester: Number(semester), days });
-      setLoad({ status: 'ready', data, error: '' });
+      const { data } = await api.put('/timetable/day', {
+        academicSession: session, departmentId: Number(departmentId), semester: Number(semester),
+        date: sqlDate(selected), slots: cleaned,
+      });
+      setLoad({ status: 'ready', data: { ...load.data, ...data }, error: '' });
       setEditDraft(null);
-      setNotice({ tone: 'success', text: `${DAY_FULL[dayOfWeek]} saved for ${data.departmentName} · Semester ${ROMAN[data.semester - 1]} · ${data.academicSession}.` });
+      setNotice({ tone: 'success', text: `${fmt(selected)} updated for ${data.departmentName} · Semester ${ROMAN[data.semester - 1]}.` });
     } catch (e) {
       setNotice({ tone: 'error', text: errorMessage(e, 'Could not save the timetable. Your changes are still here.'), retry: true });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveSuggestedWeek() {
+    if (!load.data?.suggestedDays?.flat().some(Boolean)) return;
+    if (load.data.saved && !window.confirm('Replace the saved class week with a new week based on this department’s subjects?')) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const { data } = await api.put('/timetable', {
+        academicSession: session, departmentId: Number(departmentId), semester: Number(semester), days: load.data.suggestedDays,
+      });
+      setLoad({ status: 'ready', data: { ...load.data, ...data }, error: '' });
+      setNotice({ tone: 'success', text: `Subject-based week saved for ${data.departmentName} · Semester ${ROMAN[data.semester - 1]}.` });
+      setLoadAttempt((n) => n + 1);
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorMessage(e, 'Could not save the subject-based week.') });
     } finally {
       setSaving(false);
     }
@@ -620,7 +662,7 @@ export default function Timetable({ isAdmin, isStudent }) {
         {isAdmin && (
           <div style={S.filterRow} role="group" aria-label="Timetable scope">
             <label style={S.filterLabel}>Session
-              <select style={S.select} value={session} disabled={saving} onChange={changeScope(setSession)}>
+              <select style={S.select} value={session} disabled={saving} onChange={changeSession}>
                 {sessions.all.map((s) => <option key={s} value={s}>{s}{s === sessions.current ? ' (current)' : ''}</option>)}
               </select>
             </label>
@@ -652,6 +694,11 @@ export default function Timetable({ isAdmin, isStudent }) {
               : <>No timetable saved yet for {departmentName} · Semester {ROMAN[Number(semester) - 1]} · {session}. Click a day below to start.</>}
           </p>
         )}
+        {isAdmin && load.status === 'ready' && load.data.subjects?.length > 0 && (
+          <button type="button" style={S.navBtn} disabled={saving || editMode} onClick={saveSuggestedWeek}>
+            {load.data.saved ? 'Replace week using subjects' : 'Save subject-based week'}
+          </button>
+        )}
         {isStudent && load.status === 'ready' && load.data.status === 'ready' && (
           <p style={S.scopeLine}>{load.data.departmentName} · Semester {ROMAN[load.data.semester - 1]} · {load.data.academicSession}</p>
         )}
@@ -669,7 +716,7 @@ export default function Timetable({ isAdmin, isStudent }) {
             )}
             {isStudent && load.status === 'ready' && load.data.status === 'unavailable' && (
               <Notice tone="info">
-                The class timetable for {load.data.departmentName} · Semester {ROMAN[load.data.semester - 1]} has not been published yet. Please check back later.
+                The department timetable for {load.data.departmentName} · Semester {ROMAN[load.data.semester - 1]} is unavailable. Please ask an administrator to check its subjects and schedule.
               </Notice>
             )}
             {notice && (
@@ -682,22 +729,6 @@ export default function Timetable({ isAdmin, isStudent }) {
           {/* Compact month calendar for navigation */}
           <Calendar today={today} selected={selected} viewYear={viewYear} viewMonth={viewMonth}
             onSelect={selectDay} onMonth={changeMonth} />
-
-          {/* Weekly schedule grid — main view */}
-          {schedule && (
-            <div style={{ margin: '0 24px', borderTop: '1px solid var(--divider)', paddingTop: 16, paddingBottom: 4 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-                <h3 style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--foreground)', margin: 0 }}>
-                  Week of {weekDays[0].toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – {weekDays[5].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </h3>
-                <button type="button" style={{ ...S.navBtn, fontSize: '0.78rem', padding: '3px 10px' }}
-                  onClick={() => selectDay(today.getDay() === 0 ? addDays(today, 1) : today)}>
-                  Today
-                </button>
-              </div>
-              <WeekGrid weekDays={weekDays} today={today} selected={selected} schedule={schedule} onSelect={selectDay} />
-            </div>
-          )}
 
           {/* Day detail — edit mode for admin, read view for students */}
           {schedule && (
@@ -713,7 +744,9 @@ export default function Timetable({ isAdmin, isStudent }) {
                   }}>{isToday ? 'Today' : isPast ? 'Past' : 'Upcoming'}</span>
                 </div>
                 {isAdmin && dayOfWeek !== null && !editMode && (
-                  <button type="button" style={S.editDayBtn} onClick={enterEdit}>Edit {DAY_FULL[dayOfWeek]}</button>
+                  <button type="button" style={S.editDayBtn} disabled={!load.data.saved && !load.data.subjects?.length}
+                    title={!load.data.saved && !load.data.subjects?.length ? 'Add department subjects before editing' : `Edit ${DAY_FULL[dayOfWeek]}'s periods`}
+                    onClick={enterEdit}>Edit {DAY_FULL[dayOfWeek]}</button>
                 )}
               </div>
 
@@ -737,9 +770,10 @@ export default function Timetable({ isAdmin, isStudent }) {
                       }
                       const index = meta.p - 1;
                       return editMode
-                        ? <EditRow key={meta.p} meta={meta} value={editDraft[index]} invalid={invalid.includes(index)} disabled={saving}
+                        ? <EditRow key={`period-${meta.p}`} meta={meta} value={editDraft[index]} invalid={invalid.includes(index)} disabled={saving}
+                          subjects={load.data.subjects}
                           onChange={(field, value) => draftSet(index, field, value)} onClear={() => draftClear(index)} />
-                        : <ReadRow key={meta.p} meta={meta} slot={daySlots[index]} past={isPast} />;
+                        : <ReadRow key={`period-${meta.p}`} meta={meta} slot={daySlots[index]} past={isPast} />;
                     })}
                   </div>
 
@@ -753,13 +787,29 @@ export default function Timetable({ isAdmin, isStudent }) {
                         Clear day
                       </button>
                       <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontStyle: 'italic', marginLeft: 4 }}>
-                        Changes apply to every {DAY_FULL[dayOfWeek]} of this session
+                        Changes apply only to {fmt(selected)}
                       </span>
                     </div>
                   )}
                 </>
               )}
             </section>
+          )}
+
+          {/* Weekly schedule follows the selected day's detail. */}
+          {schedule && (
+            <div style={{ margin: '0 24px', borderTop: '1px solid var(--divider)', paddingTop: 16, paddingBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                <h3 style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--foreground)', margin: 0 }}>
+                  Week of {weekDays[0].toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – {weekDays[5].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </h3>
+                <button type="button" style={{ ...S.navBtn, fontSize: '0.78rem', padding: '3px 10px' }}
+                  onClick={() => selectDay(today)}>
+                  Today
+                </button>
+              </div>
+              <WeekGrid weekDays={weekDays} today={today} selected={selected} schedule={schedule} onSelect={selectDay} />
+            </div>
           )}
         </>
       )}

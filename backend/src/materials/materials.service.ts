@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DataSource } from 'typeorm';
 import { removeStoredFile, saveUpload } from '../common/storage/file-storage';
 import { UserRole } from '../users/user.entity';
+import { assertDeptAccess } from '../common/utils/dept-scope';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 
@@ -30,6 +31,7 @@ export class MaterialsService {
       throw new BadRequestException('Semester must be between 1 and 8');
     }
     let effectiveDepartmentId = departmentId;
+
     if (user.role === UserRole.STUDENT) {
       const student = await this.studentProfile(user.id);
       if (!student) throw new NotFoundException('No linked student profile was found for this account');
@@ -37,9 +39,14 @@ export class MaterialsService {
       if (semester !== undefined && semester > student.currentSemester) {
         throw new ForbiddenException('That semester is not available to you yet');
       }
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+      // scope to their own department; ignore browser-supplied departmentId for security
+      if (!user.departmentId) throw new ForbiddenException('No department assignment found');
+      effectiveDepartmentId = user.departmentId;
     } else if (!departmentId) {
       throw new BadRequestException('departmentId is required');
     }
+
     const params: any[] = [effectiveDepartmentId];
     let semesterFilter = '';
     if (semester !== undefined) {
@@ -70,6 +77,10 @@ export class MaterialsService {
       if (Number(subject.semester) > Number(student.currentSemester)) {
         throw new ForbiddenException('That semester is not available to you yet');
       }
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+      if (subject.departmentId != null) {
+        assertDeptAccess(user, subject.departmentId);
+      }
     }
     return subject;
   }
@@ -97,7 +108,10 @@ export class MaterialsService {
   }
 
   async create(user: any, dto: CreateMaterialDto, file: Express.Multer.File) {
-    await this.subjectWithAccessCheckForAdmin(dto.subjectId);
+    const subject = await this.requireSubject(dto.subjectId);
+    if (user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, subject.departmentId);
+    }
     const filePath = await saveUpload('materials', file);
     const [row] = await this.dataSource.query(
       `INSERT INTO course_materials (subject_id, material_type, title, paper_label, file_path, original_filename, uploaded_by)
@@ -109,25 +123,33 @@ export class MaterialsService {
     return row;
   }
 
-  private async subjectWithAccessCheckForAdmin(subjectId: number) {
-    const [subject] = await this.dataSource.query('SELECT id FROM subjects WHERE id = $1', [subjectId]);
+  private async requireSubject(subjectId: number) {
+    const [subject] = await this.dataSource.query(
+      'SELECT id, department_id AS "departmentId" FROM subjects WHERE id = $1',
+      [subjectId],
+    );
     if (!subject) throw new NotFoundException('Subject not found');
     return subject;
   }
 
   private async materialRow(id: number) {
     const [row] = await this.dataSource.query(
-      `SELECT id, subject_id AS "subjectId", material_type AS "materialType", title,
-              paper_label AS "paperLabel", file_path AS "filePath", original_filename AS "originalFilename"
-       FROM course_materials WHERE id = $1`,
+      `SELECT cm.id, cm.subject_id AS "subjectId", cm.material_type AS "materialType", cm.title,
+              cm.paper_label AS "paperLabel", cm.file_path AS "filePath", cm.original_filename AS "originalFilename",
+              sub.department_id AS "departmentId"
+       FROM course_materials cm JOIN subjects sub ON sub.id = cm.subject_id
+       WHERE cm.id = $1`,
       [id],
     );
     if (!row) throw new NotFoundException('Material not found');
     return row;
   }
 
-  async update(id: number, dto: UpdateMaterialDto, file?: Express.Multer.File) {
+  async update(user: any, id: number, dto: UpdateMaterialDto, file?: Express.Multer.File) {
     const existing = await this.materialRow(id);
+    if (user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, existing.departmentId);
+    }
     const title = dto.title?.trim() ?? existing.title;
     const paperLabel = dto.paperLabel !== undefined ? dto.paperLabel.trim() || null : existing.paperLabel;
     const filePath = file ? await saveUpload('materials', file) : existing.filePath;
@@ -145,8 +167,11 @@ export class MaterialsService {
     return row;
   }
 
-  async remove(id: number) {
+  async remove(user: any, id: number) {
     const existing = await this.materialRow(id);
+    if (user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, existing.departmentId);
+    }
     await this.dataSource.query('DELETE FROM course_materials WHERE id = $1', [id]);
     await removeStoredFile(existing.filePath);
     return { message: 'Material deleted' };
@@ -169,6 +194,10 @@ export class MaterialsService {
       }
       if (Number(row.semester) > Number(student.currentSemester)) {
         throw new ForbiddenException('That semester is not available to you yet');
+      }
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+      if (row.departmentId != null) {
+        assertDeptAccess(user, row.departmentId);
       }
     }
     return row;

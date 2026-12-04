@@ -3,8 +3,6 @@ import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { SCHEDULE_JOIN } from '../hallticket/hallticket.service';
 
-// Fee due dates are calendar dates; "today" follows the campus time zone,
-// matching the rule FeesService applies when a fee is created.
 const TODAY = `(NOW() AT TIME ZONE 'Asia/Kolkata')::date`;
 const DUE_SOON_DAYS = 7;
 
@@ -20,7 +18,6 @@ function materialTotals(rows: any[] | null) {
 export class DashboardService {
   constructor(private readonly dataSource: DataSource) {}
 
-  /** Runs a query on tables created by optional SQL migrations; a missing table means "no data". */
   private async optional(sql: string, params: unknown[] = []): Promise<any[] | null> {
     try {
       return await this.dataSource.query(sql, params);
@@ -31,12 +28,19 @@ export class DashboardService {
   }
 
   async summary(user: any) {
+    const isDeptHead = user.role === UserRole.DEPARTMENT_HEAD;
+    const deptId: number | null = isDeptHead ? (user.departmentId ?? null) : null;
+
+    const deptFilter = deptId != null ? `WHERE department_id = $1` : '';
+    const deptParams = deptId != null ? [deptId] : [];
+
     const [students] = await this.dataSource.query(
       `SELECT COUNT(*) AS total,
               COUNT(*) FILTER (WHERE registration_number IS NULL OR BTRIM(registration_number) = '') AS "missingRegistration",
               COUNT(*) FILTER (WHERE user_id IS NULL) AS "noAccount",
               COUNT(DISTINCT department_id) AS departments
-       FROM students`,
+       FROM students ${deptFilter}`,
+      deptParams,
     );
     const base = {
       generatedAt: new Date().toISOString(),
@@ -47,78 +51,116 @@ export class DashboardService {
         departments: num(students.departments),
       },
       materials: materialTotals(await this.optional(
-        'SELECT material_type AS type, COUNT(*) AS count FROM course_materials GROUP BY material_type',
+        deptId != null
+          ? `SELECT cm.material_type AS type, COUNT(*) AS count
+             FROM course_materials cm JOIN subjects sub ON sub.id = cm.subject_id
+             WHERE sub.department_id = $1 GROUP BY cm.material_type`
+          : 'SELECT material_type AS type, COUNT(*) AS count FROM course_materials GROUP BY material_type',
+        deptId != null ? [deptId] : [],
       )),
     };
-    if (user.role !== UserRole.ADMIN) return base;
+
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.DEPARTMENT_HEAD) return base;
+
+    const feeStudentJoin = deptId != null
+      ? `FROM fee_transactions f JOIN students s ON s.id = f.student_id WHERE s.department_id = $1`
+      : `FROM fee_transactions f JOIN students s ON s.id = f.student_id`;
+    const feeWhere = deptId != null ? `AND s.department_id = $1` : '';
 
     const [fees] = await this.dataSource.query(
-      `SELECT COUNT(*) FILTER (WHERE status = 'PENDING') AS pending,
-              COALESCE(SUM(amount) FILTER (WHERE status = 'PENDING'), 0) AS "pendingAmount",
-              COUNT(*) FILTER (WHERE status = 'PENDING' AND due_date < ${TODAY}) AS overdue,
-              COALESCE(SUM(amount) FILTER (WHERE status = 'PENDING' AND due_date < ${TODAY}), 0) AS "overdueAmount",
-              COUNT(*) FILTER (WHERE status = 'PENDING' AND due_date BETWEEN ${TODAY} AND ${TODAY} + ${DUE_SOON_DAYS}) AS "dueSoon",
-              COALESCE(SUM(amount) FILTER (WHERE status = 'PENDING' AND due_date BETWEEN ${TODAY} AND ${TODAY} + ${DUE_SOON_DAYS}), 0) AS "dueSoonAmount",
-              COUNT(*) FILTER (WHERE status = 'PAID') AS paid,
-              COALESCE(SUM(amount) FILTER (WHERE status = 'PAID'), 0) AS "paidAmount"
-       FROM fee_transactions`,
+      `SELECT COUNT(*) FILTER (WHERE f.status = 'PENDING') AS pending,
+              COALESCE(SUM(f.amount) FILTER (WHERE f.status = 'PENDING'), 0) AS "pendingAmount",
+              COUNT(*) FILTER (WHERE f.status = 'PENDING' AND f.due_date < ${TODAY}) AS overdue,
+              COALESCE(SUM(f.amount) FILTER (WHERE f.status = 'PENDING' AND f.due_date < ${TODAY}), 0) AS "overdueAmount",
+              COUNT(*) FILTER (WHERE f.status = 'PENDING' AND f.due_date BETWEEN ${TODAY} AND ${TODAY} + ${DUE_SOON_DAYS}) AS "dueSoon",
+              COALESCE(SUM(f.amount) FILTER (WHERE f.status = 'PENDING' AND f.due_date BETWEEN ${TODAY} AND ${TODAY} + ${DUE_SOON_DAYS}), 0) AS "dueSoonAmount",
+              COUNT(*) FILTER (WHERE f.status = 'PAID') AS paid,
+              COALESCE(SUM(f.amount) FILTER (WHERE f.status = 'PAID'), 0) AS "paidAmount"
+       ${feeStudentJoin}`,
+      deptParams,
     );
     const upcomingDues = await this.dataSource.query(
       `SELECT f.id, f.description, f.amount, TO_CHAR(f.due_date, 'YYYY-MM-DD') AS "dueDate",
               (f.due_date < ${TODAY}) AS overdue, s.id AS "studentId", s.name AS "studentName"
        FROM fee_transactions f JOIN students s ON s.id = f.student_id
-       WHERE f.status = 'PENDING'
+       WHERE f.status = 'PENDING' ${feeWhere}
        ORDER BY f.due_date ASC, f.id ASC LIMIT 6`,
+      deptParams,
     );
-    // A student-semester is a draft while any of its entered marks are unpublished
-    // (saving a correction returns the whole semester to draft).
     const results = await this.optional(
-      `SELECT COUNT(*) FILTER (WHERE NOT published) AS draft, COUNT(*) FILTER (WHERE published) AS published
-       FROM (SELECT sm.student_id, sub.semester, BOOL_AND(sm.published) AS published
-             FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
-             GROUP BY sm.student_id, sub.semester) terms`,
+      deptId != null
+        ? `SELECT COUNT(*) FILTER (WHERE NOT published) AS draft, COUNT(*) FILTER (WHERE published) AS published
+           FROM (SELECT sm.student_id, sub.semester, BOOL_AND(sm.published) AS published
+                 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+                 JOIN students st ON st.id = sm.student_id WHERE st.department_id = $1
+                 GROUP BY sm.student_id, sub.semester) terms`
+        : `SELECT COUNT(*) FILTER (WHERE NOT published) AS draft, COUNT(*) FILTER (WHERE published) AS published
+           FROM (SELECT sm.student_id, sub.semester, BOOL_AND(sm.published) AS published
+                 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+                 GROUP BY sm.student_id, sub.semester) terms`,
+      deptParams,
     );
-    // Imported marksheets (student_marks) are shown to students as released results, exactly as
-    // ResultsService.statuses/lookup treat them, so they count toward released student-semesters.
     const released = results && await this.optional(
-      `SELECT COUNT(*) AS released FROM (
-         SELECT sm.student_id, sub.semester FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
-         GROUP BY sm.student_id, sub.semester HAVING BOOL_AND(sm.published)
-         UNION
-         SELECT st.id, m.sem_no FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
-       ) terms`,
+      deptId != null
+        ? `SELECT COUNT(*) AS released FROM (
+             SELECT sm.student_id, sub.semester FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+             JOIN students st ON st.id = sm.student_id WHERE st.department_id = $1
+             GROUP BY sm.student_id, sub.semester HAVING BOOL_AND(sm.published)
+             UNION
+             SELECT st.id, m.sem_no FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
+             WHERE st.department_id = $1
+           ) terms`
+        : `SELECT COUNT(*) AS released FROM (
+             SELECT sm.student_id, sub.semester FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+             GROUP BY sm.student_id, sub.semester HAVING BOOL_AND(sm.published)
+             UNION
+             SELECT st.id, m.sem_no FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
+           ) terms`,
+      deptParams,
     );
-    // Session timetables come from exam_timetable (the same join HallticketService uses), and the
-    // template counts only when the newest upload is an image the PDF renderer accepts.
-    const halltickets = await this.optional(
-      `SELECT (SELECT COUNT(*) FROM exam_sessions) AS sessions,
-              (SELECT COUNT(*) FROM hall_tickets) AS issued,
-              (SELECT COUNT(*) FROM exam_sessions es WHERE NOT EXISTS
-                 (SELECT 1 FROM hall_tickets ht WHERE ht.exam_session_id = es.id)) AS "sessionsWithoutTickets",
-              (SELECT COUNT(*) FROM exam_sessions es WHERE NOT EXISTS
-                 (SELECT 1 ${SCHEDULE_JOIN} WHERE d.id = es.department_id AND et.semester = es.semester)) AS "sessionsWithoutTimetable",
-              COALESCE((SELECT LOWER(file_path) ~ '\\.(jpe?g|png)$' FROM hall_ticket_templates ORDER BY id DESC LIMIT 1), FALSE)
-                AS "templateConfigured"`,
-    );
-    const feeEvents = `
-      SELECT 'fee-paid' AS kind, f.paid_at AS at, s.name AS "studentName", f.description AS detail, f.amount AS amount
-      FROM fee_transactions f JOIN students s ON s.id = f.student_id WHERE f.paid_at IS NOT NULL
-      UNION ALL
-      SELECT 'fee-added', f.created_at, s.name, f.description, f.amount
-      FROM fee_transactions f JOIN students s ON s.id = f.student_id`;
+
+    // Halltickets stats are only shown to admins (global scope)
+    let halltickets: any[] | null = null;
+    if (!isDeptHead) {
+      halltickets = await this.optional(
+        `SELECT (SELECT COUNT(*) FROM exam_sessions) AS sessions,
+                (SELECT COUNT(*) FROM hall_tickets) AS issued,
+                (SELECT COUNT(*) FROM exam_sessions es WHERE NOT EXISTS
+                   (SELECT 1 FROM hall_tickets ht WHERE ht.exam_session_id = es.id)) AS "sessionsWithoutTickets",
+                (SELECT COUNT(*) FROM exam_sessions es WHERE NOT EXISTS
+                   (SELECT 1 ${SCHEDULE_JOIN} WHERE d.id = es.department_id AND et.semester = es.semester)) AS "sessionsWithoutTimetable",
+                COALESCE((SELECT LOWER(file_path) ~ '\\.(jpe?g|png)$' FROM hall_ticket_templates ORDER BY id DESC LIMIT 1), FALSE)
+                  AS "templateConfigured"`,
+      );
+    }
+
+    const feeEvents = deptId != null
+      ? `SELECT 'fee-paid' AS kind, f.paid_at AS at, s.name AS "studentName", f.description AS detail, f.amount AS amount
+         FROM fee_transactions f JOIN students s ON s.id = f.student_id WHERE f.paid_at IS NOT NULL AND s.department_id = ${deptId}
+         UNION ALL
+         SELECT 'fee-added', f.created_at, s.name, f.description, f.amount
+         FROM fee_transactions f JOIN students s ON s.id = f.student_id WHERE s.department_id = ${deptId}`
+      : `SELECT 'fee-paid' AS kind, f.paid_at AS at, s.name AS "studentName", f.description AS detail, f.amount AS amount
+         FROM fee_transactions f JOIN students s ON s.id = f.student_id WHERE f.paid_at IS NOT NULL
+         UNION ALL
+         SELECT 'fee-added', f.created_at, s.name, f.description, f.amount
+         FROM fee_transactions f JOIN students s ON s.id = f.student_id`;
+
     const activity = await this.optional(
       `SELECT * FROM (${feeEvents}
          UNION ALL
          SELECT 'result-published', MAX(sm.published_at), s.name, 'Semester ' || sub.semester, NULL
          FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id JOIN students s ON s.id = sm.student_id
-         WHERE sm.published_at IS NOT NULL GROUP BY s.id, s.name, sub.semester
+         WHERE sm.published_at IS NOT NULL ${deptId != null ? `AND s.department_id = ${deptId}` : ''}
+         GROUP BY s.id, s.name, sub.semester
          UNION ALL
          SELECT 'hallticket-issued', ht.issued_at, s.name, es.name, NULL
          FROM hall_tickets ht JOIN students s ON s.id = ht.student_id JOIN exam_sessions es ON es.id = ht.exam_session_id
+         ${deptId != null ? `WHERE s.department_id = ${deptId}` : ''}
        ) events ORDER BY at DESC LIMIT 6`,
     ) ?? await this.dataSource.query(`SELECT * FROM (${feeEvents}) events ORDER BY at DESC LIMIT 6`);
-    const ht = halltickets?.[0];
 
+    const ht = halltickets?.[0];
     return {
       ...base,
       fees: {

@@ -27,7 +27,7 @@ function GoogleRing() {
 
 // Google renders its own button in an iframe; only its supported appearance
 // options are set here and the glass treatment lives on the surrounding halo.
-function GoogleButtonHalo({ isDark, busy, children }) {
+function GoogleButtonHalo({ busy, children }) {
   const frame = useRef(null);
   const [width, setWidth] = useState(320);
   useEffect(() => {
@@ -289,7 +289,7 @@ export default function AuthPage({
                   <div className="flex-1 border-t border-divider" />
                 </div>
 
-                <GoogleButtonHalo isDark={isDark} busy={busy}>
+                      <GoogleButtonHalo busy={busy}>
                   {({ width, theme }) => (
                     <GoogleLogin
                       key={theme}

@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DataSource } from 'typeorm';
 import { extname } from 'path';
 import { UserRole } from '../users/user.entity';
+import { assertDeptAccess } from '../common/utils/dept-scope';
 import { readStoredFile, removeStoredFile, saveFile, saveUpload } from '../common/storage/file-storage';
 import { renderHallTicketPdf } from './hallticket-pdf';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
@@ -23,8 +24,8 @@ export class HallticketService {
     return this.dataSource.query('SELECT id, name FROM departments ORDER BY name');
   }
 
-  async listSessions() {
-    return this.dataSource.query(
+  async listSessions(user?: any) {
+    const rows = await this.dataSource.query(
       `SELECT es.id, es.name, es.department_id AS "departmentId", d.name AS "departmentName", es.semester,
               es.created_at AS "createdAt",
               CASE
@@ -35,9 +36,17 @@ export class HallticketService {
        FROM exam_sessions es JOIN departments d ON d.id = es.department_id
        ORDER BY es.created_at DESC`,
     );
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      if (!user.departmentId) throw new ForbiddenException('No department assignment found');
+      return rows.filter((r: any) => Number(r.departmentId) === Number(user.departmentId));
+    }
+    return rows;
   }
 
   async createSession(user: any, dto: CreateExamSessionDto) {
+    if (user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, dto.departmentId);
+    }
     const [department] = await this.dataSource.query('SELECT id FROM departments WHERE id = $1', [dto.departmentId]);
     if (!department) throw new NotFoundException('Department not found');
     const [row] = await this.dataSource.query(
@@ -58,14 +67,14 @@ export class HallticketService {
     return session;
   }
 
-  async listSessionSubjects(sessionId: number) {
+  async listSessionSubjects(sessionId: number, user?: any) {
     const session = await this.requireSession(sessionId);
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, session.departmentId);
+    }
     return this.scheduleFor(sessionId, session.departmentId, session.semester);
   }
 
-  // Returns the schedule for a session. When the session has explicit subjects in
-  // exam_session_subjects those take priority; otherwise falls back to the global
-  // exam_timetable keyed by department + semester (the original behaviour).
   private async scheduleFor(sessionId: number, departmentId: number, semester: number) {
     const explicit = await this.dataSource.query(
       `SELECT sub.id AS "subjectId", sub.code, sub.name,
@@ -79,8 +88,6 @@ export class HallticketService {
       [sessionId],
     );
     if (explicit.length > 0) return explicit;
-
-    // Fallback: global timetable for this department and semester.
     return this.dataSource.query(
       `SELECT sub.id AS "subjectId", sub.code, sub.name,
               TO_CHAR(et.exam_date, 'YYYY-MM-DD') AS "examDate",
@@ -125,15 +132,16 @@ export class HallticketService {
     return row;
   }
 
-  async studentsFor(departmentId: number, semester: number, search?: string) {
+  async studentsFor(user: any, departmentId: number, semester: number, search?: string) {
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, departmentId);
+    }
     const params: any[] = [departmentId, semester];
     let searchFilter = '';
     if (search) {
       params.push(`%${search.trim()}%`);
       searchFilter = `AND (LOWER(st.name) LIKE LOWER($${params.length}) OR LOWER(st.registration_number) LIKE LOWER($${params.length}))`;
     }
-    // No row cap: the picker filters this list in the browser, so it needs the whole
-    // department-and-semester class (a cap of 50 used to hide everyone after the first 50 names).
     return this.dataSource.query(
       `SELECT st.id, st.name, st.registration_number AS "registrationNumber"
        FROM students st
@@ -161,7 +169,6 @@ export class HallticketService {
     }
     const subjectRows = await this.scheduleFor(sessionId, session.departmentId, session.semester);
     const template = await this.activeTemplate();
-    // A template whose file has gone missing falls back to the bundled crest.
     const backgroundImage = template ? await readStoredFile(template.filePath).catch(() => null) : null;
     return {
       student,
@@ -187,12 +194,20 @@ export class HallticketService {
     };
   }
 
-  async preview(sessionId: number, studentId: number) {
+  async preview(user: any, sessionId: number, studentId: number) {
+    const session = await this.requireSession(sessionId);
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, session.departmentId);
+    }
     const { data } = await this.buildTicketData(sessionId, studentId);
     return renderHallTicketPdf(data);
   }
 
   async issue(user: any, sessionId: number, studentId: number) {
+    const session = await this.requireSession(sessionId);
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, session.departmentId);
+    }
     const { data } = await this.buildTicketData(sessionId, studentId);
     if (!data.subjects.length) {
       throw new BadRequestException('No exam_timetable entries were found for this department and semester');
@@ -229,8 +244,6 @@ export class HallticketService {
     return student ?? null;
   }
 
-  // Returns true when the student has NO pending fees matching the given keyword,
-  // meaning either all matching fees are paid or none have been issued yet.
   private async hasNoPendingFeesByKeyword(studentId: number, keyword: string): Promise<boolean> {
     const [row] = await this.dataSource.query(
       `SELECT 1 FROM fee_transactions
@@ -256,30 +269,14 @@ export class HallticketService {
     const student = await this.studentProfile(user.id);
     if (!student) throw new NotFoundException('No linked student profile was found for this account');
     if (!student.registrationNumber) return { status: 'missing-registration' };
-
-    // Fee gate 1: all tuition fees must be cleared before the student can proceed.
-    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'tuition'))) {
-      return { status: 'tuition-pending' };
-    }
-
-    // Fee gate 2: exam fee must be paid after tuition.
-    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'exam'))) {
-      return { status: 'exam-fee-pending' };
-    }
-
-    // Eligibility gate: results for the previous semester must be published before
-    // a student can access their hall ticket for the current semester.
-    // (Semester 1 students have no prior semester and are always eligible.)
-    // Note: in traditional academic practice hall tickets precede exams, while
-    // results follow them. This gate treats publication of semester N-1 results
-    // as the eligibility check for sitting semester N exams.
+    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'tuition'))) return { status: 'tuition-pending' };
+    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'exam'))) return { status: 'exam-fee-pending' };
     if (!(await this.hasPublishedPreviousResult(student.id, Number(student.currentSemester)))) {
-        return {
-          status: 'results-pending',
-          message: `Your semester ${student.currentSemester - 1} results have not been announced yet. Your hall ticket will be available once they are published.`,
-        };
+      return {
+        status: 'results-pending',
+        message: `Your semester ${student.currentSemester - 1} results have not been announced yet. Your hall ticket will be available once they are published.`,
+      };
     }
-
     const [session] = await this.dataSource.query(
       `SELECT id, name FROM exam_sessions WHERE department_id = $1 AND semester = $2 ORDER BY created_at DESC LIMIT 1`,
       [student.departmentId, student.currentSemester],
@@ -303,9 +300,11 @@ export class HallticketService {
 
   async batchIssue(user: any, departmentId: number, semester: number, studentIds: number[]) {
     if (!studentIds.length) throw new BadRequestException('At least one student must be selected');
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, departmentId);
+    }
     const [dept] = await this.dataSource.query('SELECT id, name FROM departments WHERE id = $1', [departmentId]);
     if (!dept) throw new NotFoundException('Department not found');
-
     let [session] = await this.dataSource.query(
       `SELECT id, name FROM exam_sessions WHERE department_id = $1 AND semester = $2 ORDER BY created_at DESC LIMIT 1`,
       [departmentId, semester],
@@ -318,13 +317,10 @@ export class HallticketService {
         [name, departmentId, semester, user.id],
       );
     }
-
     const issuedIds: number[] = [];
     const skipped: { name: string; reason: string }[] = [];
     for (const studentId of studentIds) {
-      const [student] = await this.dataSource.query(
-        'SELECT id, name FROM students WHERE id = $1', [studentId],
-      );
+      const [student] = await this.dataSource.query('SELECT id, name FROM students WHERE id = $1', [studentId]);
       const label = student?.name ?? `Student #${studentId}`;
       try {
         await this.issue(user, session.id, studentId);
@@ -340,7 +336,7 @@ export class HallticketService {
     const [row] = await this.dataSource.query(
       `SELECT ht.id, ht.file_path AS "filePath", st.id AS "studentId", st.user_id AS "studentUserId",
               st.registration_number AS "registrationNumber", st.name AS "studentName",
-              es.semester
+              es.semester, st.department_id AS "departmentId"
        FROM hall_tickets ht JOIN students st ON st.id = ht.student_id
        JOIN exam_sessions es ON es.id = ht.exam_session_id
        WHERE ht.id = $1`,
@@ -350,6 +346,9 @@ export class HallticketService {
     const isOwner = row.studentUserId != null && Number(row.studentUserId) === Number(user.id);
     if (user.role === UserRole.STUDENT && !isOwner) {
       throw new ForbiddenException('You can only access your own hall ticket');
+    }
+    if (user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, row.departmentId);
     }
     if (user.role === UserRole.STUDENT &&
         !(await this.hasPublishedPreviousResult(Number(row.studentId), Number(row.semester)))) {

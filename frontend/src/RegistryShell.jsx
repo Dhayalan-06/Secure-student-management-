@@ -28,7 +28,7 @@ export default function RegistryShell({ pages, activePage, user, name, isDark, o
     sync(mq);
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   function toggleGroup(id) {
     setExpanded((prev) => {

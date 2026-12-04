@@ -28,25 +28,25 @@ export class MaterialsController {
   }
 
   @Get('departments')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF)
   departments() {
     return this.materials.departments();
   }
 
   @Get('subjects')
-  @Roles(UserRole.ADMIN, UserRole.STAFF, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY, UserRole.STUDENT)
   subjects(@Req() req: any, @Query('departmentId') departmentId?: string, @Query('semester') semester?: string) {
     return this.materials.subjectsFor(req.user, this.optionalInt(departmentId), this.optionalInt(semester));
   }
 
   @Get()
-  @Roles(UserRole.ADMIN, UserRole.STAFF, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY, UserRole.STUDENT)
   list(@Req() req: any, @Query('subjectId') subjectId: string, @Query('materialType') materialType?: string) {
     return this.materials.list(req.user, this.optionalInt(subjectId), materialType);
   }
 
   @Post()
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   @UseInterceptors(FileInterceptor('file', {
     storage: uploadStorage,
     limits: { fileSize: MAX_FILE_SIZE },
@@ -58,24 +58,24 @@ export class MaterialsController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   @UseInterceptors(FileInterceptor('file', {
     storage: uploadStorage,
     limits: { fileSize: MAX_FILE_SIZE },
     fileFilter: pdfOnlyFilter,
   }))
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMaterialDto, @UploadedFile() file?: Express.Multer.File) {
-    return this.materials.update(id, dto, file);
+  update(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMaterialDto, @UploadedFile() file?: Express.Multer.File) {
+    return this.materials.update(req.user, id, dto, file);
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.materials.remove(id);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  remove(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.materials.remove(req.user, id);
   }
 
   @Get(':id/file')
-  @Roles(UserRole.ADMIN, UserRole.STAFF, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY, UserRole.STUDENT)
   async file(
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,

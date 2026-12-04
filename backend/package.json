@@ -7,6 +7,9 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
     "seed:admin": "ts-node -r tsconfig-paths/register src/seed-admin.ts",
+    "db:student-timetables": "node scripts/apply-student-timetables.cjs",
+    "db:class-timetable-overrides": "node scripts/apply-class-timetable-overrides.cjs",
+    "db:rbac": "node scripts/apply-rbac.cjs",
     "test": "jest"
   },
   "dependencies": {

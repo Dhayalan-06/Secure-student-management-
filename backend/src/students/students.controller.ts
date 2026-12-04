@@ -19,16 +19,16 @@ export class StudentsController {
   getOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) { return this.service.getOne(id, req.user); }
 
   @Post()
-  @Roles(UserRole.ADMIN)
-  create(@Body() dto: CreateStudentDto) { return this.service.create(dto); }
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  create(@Body() dto: CreateStudentDto, @Req() req: any) { return this.service.create(dto, req.user); }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.ADMIN, UserRole.STAFF, UserRole.DEPARTMENT_HEAD)
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStudentDto, @Req() req: any) {
     return this.service.update(id, dto, req.user);
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
-  remove(@Param('id', ParseIntPipe) id: number) { return this.service.remove(id); }
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) { return this.service.remove(id, req.user); }
 }

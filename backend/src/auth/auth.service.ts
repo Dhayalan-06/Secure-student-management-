@@ -129,10 +129,22 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // Check active status (column added by RBAC migration; may be undefined on older rows)
+    if ((user as any).isActive === false) {
+      throw new UnauthorizedException('Account is disabled');
+    }
+
+    const [deptRow] = await this.dataSource.query(
+      'SELECT department_id AS "departmentId" FROM user_department_assignments WHERE user_id = $1 LIMIT 1',
+      [user.id],
+    );
+    const departmentId = deptRow?.departmentId ?? null;
+
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       email: user.email,
       role: user.role,
+      departmentId,
     });
 
     return {
@@ -141,6 +153,7 @@ export class AuthService implements OnModuleInit {
         id: user.id,
         email: user.email,
         role: user.role,
+        departmentId,
       },
     };
   }
@@ -162,7 +175,6 @@ export class AuthService implements OnModuleInit {
       });
       payload = ticket.getPayload();
     } catch (error) {
-      // Library errors can contain the credential. Only expose fixed messages.
       const reason = error instanceof Error ? error.message : '';
       if (reason.startsWith('Failed to retrieve verification certificates')) {
         throw new ServiceUnavailableException('The server could not fetch Google’s verification keys. Please retry shortly.');

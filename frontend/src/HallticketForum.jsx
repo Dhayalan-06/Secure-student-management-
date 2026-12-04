@@ -157,7 +157,7 @@ function BatchIssuePanel({ setError, setMessage }) {
     setSelectedIds(new Set());
     setResult(null);
     fetchStudents(deptId, semester, '');
-  }, [deptId, semester]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [deptId, semester]);
 
   function handleSearch(val) {
     setSearch(val);

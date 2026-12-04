@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
+import { assertDeptAccess } from '../common/utils/dept-scope';
 import { CreateSubjectDto } from './dto/create-subject.dto';
 import { SaveMarkDto } from './dto/save-mark.dto';
 import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
@@ -22,12 +23,6 @@ const MARK_COLUMNS = `st.id AS "studentId", st.name AS "studentName",
   sm.internal_mark AS "internalMark", sm.semester_mark AS "semesterMark",
   sm.published AS "published", sm.published_at AS "publishedAt"`;
 
-/**
- * Read-only conduct label computed from the UNROUNDED percentage. Separate from
- * the existing letter grade (gradeFor / withGrade). Exact boundaries: 90 ->
- * Passed With Distinction, 80 -> Excellent, 70 -> Great, 60 -> Good, 40 ->
- * Satisfactory, below 40 -> FAIL. 39.99 is FAIL, 40.00 is Satisfactory.
- */
 export function conductFor(percentage: number): string {
   if (percentage >= 90) return 'Passed With Distinction';
   if (percentage >= 80) return 'Excellent';
@@ -46,9 +41,6 @@ export function gradeFor(percentage: number): string {
   return percentage >= 40 ? 'C' : 'Fail';
 }
 
-// Weighted mark out of 100, identical to the detailed marksheet: modern rows carry the
-// service-computed total; imported rows store an exam score out of 100 plus an optional
-// internal (internal + 60% of the exam). Integer arithmetic keeps grade boundaries exact.
 export function weightedScore(row: any): number | null {
   if (row.subjectId != null) return Number(row.total);
   if (row.score == null || String(row.score).trim() === '') return null;
@@ -57,7 +49,6 @@ export function weightedScore(row: any): number | null {
   return row.internalMark == null ? value : (Number(row.internalMark) * 10 + value * 6) / 10;
 }
 
-// Totals use hundredths so a percentage that is exactly on a grade boundary stays on it.
 export function totalsFor(rows: MarksheetRow[]): SheetTotals {
   const graded = rows.filter(row => row.total !== null);
   const hundredths = graded.reduce((sum, row) => sum + Math.round(Number(row.total) * 100), 0);
@@ -71,7 +62,6 @@ export function totalsFor(rows: MarksheetRow[]): SheetTotals {
     pending,
     marks: hundredths / 100,
     maxMarks: graded.length * 100,
-    // Shown truncated, never rounded up: 39.995 must not print as 40.00 beside a Fail.
     percentage: percentage === null ? null : Math.floor(hundredths / graded.length + 1e-9) / 100,
     grade: percentage === null ? null : gradeFor(percentage),
     result: reappear ? 'RA' : pending ? 'PENDING' : 'PASS',
@@ -88,7 +78,7 @@ const BRANCH_NAMES: Record<string, string> = {
 };
 
 function branchName(department: string | null | undefined): string {
-  if (!department) return '—';
+  if (!department) return 'â€”';
   const full = BRANCH_NAMES[department.trim().toUpperCase()];
   return full ? `${full} (${department})` : department;
 }
@@ -98,7 +88,6 @@ function displayCode(row: any): string {
   return row.subjectId == null ? code : code.replace(/^(?:IMP-D\d+-S\d+-|D\d+S\d+-)/, '');
 }
 
-// Aggregate across every subject of every semester; CGPA follows the app's percentage / 10 rule.
 function overallFor(semesters: SemesterSheet[]): OverallTotals {
   const overall = totalsFor(semesters.flatMap(sheet => sheet.rows));
   return { ...overall, cgpa: overall.percentage === null ? null : Math.floor(overall.percentage * 10 + 1e-6) / 100 };
@@ -111,7 +100,6 @@ function sheetRow(row: any): MarksheetRow {
   const score = row.score == null || String(row.score).trim() === '' ? null : Number(row.score);
   return {
     subjectCode: displayCode(row),
-    // The merge stored historical catalogue subjects as "Name (DEPT)" under IMP- codes.
     subjectName: /^IMP-/.test(String(row.subjectCode ?? ''))
       ? String(row.subjectName ?? '').replace(/\s+\([^()]+\)$/, '')
       : String(row.subjectName ?? ''),
@@ -125,11 +113,15 @@ function sheetRow(row: any): MarksheetRow {
   };
 }
 
+function isAdminOrHead(user: any): boolean {
+  return user.role === UserRole.ADMIN || user.role === UserRole.DEPARTMENT_HEAD;
+}
+
 @Injectable()
 export class ResultsService {
   constructor(private readonly dataSource: DataSource) {}
 
-  async lookup(user: { id: number; role: UserRole }, registrationNumber: string) {
+  async lookup(user: { id: number; role: UserRole; departmentId?: number }, registrationNumber: string) {
     const isStudent = user.role === UserRole.STUDENT;
     const params = isStudent ? [registrationNumber, user.id] : [registrationNumber];
     const studentFilter = `st.registration_number = $1 ${isStudent ? 'AND st.user_id = $2' : ''}`;
@@ -149,10 +141,15 @@ export class ResultsService {
       params,
     ).catch(async (error) => {
       if (!['42703', '42P01'].includes(error.code)) throw error;
-      // Imported marksheets store one score per course, keyed by registration number.
       return importedRows();
     });
     if (!rows.length) throw new NotFoundException('No matching student record was found.');
+
+    // Dept head: scope check â€” the looked-up student must be in their department
+    if (user?.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, rows[0].departmentId);
+    }
+
     const student = {
       id: rows[0].studentId, name: rows[0].studentName,
       departmentId: rows[0].departmentId, registrationNumber,
@@ -163,7 +160,6 @@ export class ResultsService {
       if (['42P01', '42703'].includes(error.code)) return [];
       throw error;
     });
-    // A newly published semester replaces that semester's imported sheet only.
     const imported = historical.filter(row => row.markId != null && !releasedTerms.has(Number(row.semester)))
       .map(({ markId, semester, subjectCode, subjectName, score, internalMark }) =>
         ({ markId, semester, subjectCode, subjectName, score, internalMark, imported: true }));
@@ -171,13 +167,7 @@ export class ResultsService {
     return { student, ...(imported.length && !modern.length ? { format: 'imported' } : {}), marks };
   }
 
-  /**
-   * Released semester marksheets and CMM availability. lookup() already limits a student to
-   * their own record and to published rows; drafts are dropped here for every role so the
-   * printable documents only ever carry released results. Availability comes from the actual
-   * released records — never from students.current_semester.
-   */
-  async sheets(user: { id: number; role: UserRole }, registrationNumber: string): Promise<ResultSheets> {
+  async sheets(user: { id: number; role: UserRole; departmentId?: number }, registrationNumber: string): Promise<ResultSheets> {
     const report = await this.lookup(user, registrationNumber);
     const [profile] = await this.dataSource.query(
       'SELECT d.name AS branch FROM students st LEFT JOIN departments d ON d.id = st.department_id WHERE st.id = $1',
@@ -223,8 +213,7 @@ export class ResultsService {
     };
   }
 
-  /** The consolidated memo, refused unless every required semester has released results. */
-  async consolidatedMemo(user: { id: number; role: UserRole }, registrationNumber: string): Promise<ConsolidatedMemo> {
+  async consolidatedMemo(user: { id: number; role: UserRole; departmentId?: number }, registrationNumber: string): Promise<ConsolidatedMemo> {
     const sheets = await this.sheets(user, registrationNumber);
     if (!sheets.cmm.available) {
       throw new BadRequestException(
@@ -242,8 +231,7 @@ export class ResultsService {
     };
   }
 
-  async sheetPdf(user: { id: number; role: UserRole }, registrationNumber: string, kind: 'semester' | 'cmm', semester?: number) {
-    // PDFKit is loaded on demand so marks endpoints (and their tests) never pull in its ESM font stack.
+  async sheetPdf(user: { id: number; role: UserRole; departmentId?: number }, registrationNumber: string, kind: 'semester' | 'cmm', semester?: number) {
     if (kind === 'cmm') {
       const memo = await this.consolidatedMemo(user, registrationNumber);
       const { renderConsolidatedMemoPdf } = await import('./results-pdf');
@@ -256,7 +244,7 @@ export class ResultsService {
     return { student: sheets.student, label: `Semester_${semester}`, buffer: await renderSemesterMarksheetPdf(sheets, sheet) };
   }
 
-  async updateImported(id: number, dto: UpdateImportedMarkDto) {
+  async updateImported(id: number, dto: UpdateImportedMarkDto, user?: any) {
     const rows = await this.dataSource.query(
       `WITH saved AS (
          UPDATE public.student_marks SET marks = $2, imported_internal_mark = $3
@@ -285,7 +273,13 @@ export class ResultsService {
     );
   }
 
-  async importedInternal(studentId: number, semester: number) {
+  async importedInternal(studentId: number, semester: number, user?: any) {
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      const [student] = await this.dataSource.query(
+        'SELECT department_id AS "departmentId" FROM students WHERE id = $1', [studentId],
+      );
+      if (student) assertDeptAccess(user, student.departmentId);
+    }
     return this.dataSource.query(
       `SELECT s.id AS "subjectId", m.imported_internal_mark AS "internalMark"
        FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
@@ -298,11 +292,11 @@ export class ResultsService {
     });
   }
 
-  async createSubject(dto: CreateSubjectDto) {
+  async createSubject(dto: CreateSubjectDto, user?: any) {
+    if (user && user.role === UserRole.DEPARTMENT_HEAD && (dto as any).departmentId) {
+      assertDeptAccess(user, (dto as any).departmentId);
+    }
     const name = dto.name.trim();
-    // A subject is uniquely identified by its semester + name. Return the existing row
-    // instead of inserting a duplicate when one already exists (code may have been
-    // changed or mistyped). Otherwise upsert by code.
     const [existing] = await this.dataSource.query(
       `SELECT id, semester, name, code, max_internal AS "maxInternal", max_semester AS "maxSemester"
        FROM subjects WHERE semester = $1 AND name = $2`,
@@ -327,7 +321,10 @@ export class ResultsService {
     return this.dataSource.query('SELECT id, name FROM departments ORDER BY name');
   }
 
-  async configureCourse(dto: ConfigureCourseDto) {
+  async configureCourse(dto: ConfigureCourseDto, user?: any) {
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, dto.departmentId);
+    }
     const [department] = await this.dataSource.query('SELECT id, name FROM departments WHERE id = $1', [dto.departmentId]);
     if (!department) throw new NotFoundException('Department not found');
     const code = `DEPT-${department.id}-SEM-${dto.semester}`;
@@ -342,7 +339,10 @@ export class ResultsService {
     return { ...course, departmentId: department.id, courseName: department.name };
   }
 
-  async addDepartmentSubject(dto: AddDepartmentSubjectDto) {
+  async addDepartmentSubject(dto: AddDepartmentSubjectDto, user?: any) {
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, dto.departmentId);
+    }
     const [department] = await this.dataSource.query('SELECT id FROM departments WHERE id = $1', [dto.departmentId]);
     if (!department) throw new NotFoundException('Department not found');
     const code = `D${dto.departmentId}S${dto.semester}-${dto.code.trim().toUpperCase()}`;
@@ -359,23 +359,25 @@ export class ResultsService {
   }
 
   async listMarks(user: any, semester?: number, studentId?: number) {
-    if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Only administrators can view draft marks');
+    if (!isAdminOrHead(user)) throw new ForbiddenException('Insufficient role to view marks');
     if (semester !== undefined && (semester < 1 || semester > 8)) {
       throw new BadRequestException('Semester must be between 1 and 8');
     }
-    const isStudent = user.role === UserRole.STUDENT;
     const values: any[] = [];
     const where: string[] = [];
     if (semester) {
       values.push(semester);
       where.push(`sub.semester = $${values.length}`);
     }
-    if (isStudent) {
-      values.push(user.id);
-      where.push(`st.user_id = $${values.length}`);
-    } else if (studentId) {
+    if (studentId) {
       values.push(studentId);
       where.push(`st.id = $${values.length}`);
+    }
+    // Dept head: restrict to their department
+    if (user?.role === UserRole.DEPARTMENT_HEAD) {
+      if (!user.departmentId) throw new ForbiddenException('No department assignment found');
+      values.push(user.departmentId);
+      where.push(`st.department_id = $${values.length}`);
     }
     const rows = await this.dataSource.query(
       `SELECT ${MARK_COLUMNS}
@@ -389,22 +391,31 @@ export class ResultsService {
     return rows.map((row) => this.withGrade(row));
   }
 
-  async statuses(semester?: number, studentIds?: number[]) {
+  async statuses(user: any, semester?: number, studentIds?: number[]) {
     if (semester !== undefined && (semester < 1 || semester > 8)) {
       throw new BadRequestException('Semester must be between 1 and 8');
     }
-    const params = [semester ?? null, studentIds ?? null];
+
+    // Build dept filter for dept heads
+    let deptFilter = '';
+    const baseParams: any[] = [semester ?? null, studentIds ?? null];
+    if (user?.role === UserRole.DEPARTMENT_HEAD) {
+      if (!user.departmentId) throw new ForbiddenException('No department assignment found');
+      deptFilter = `AND st.department_id = ${user.departmentId}`;
+    }
+
     const current = await this.dataSource.query(
       `SELECT sm.student_id AS "studentId", sub.semester, BOOL_OR(sm.published) AS published
        FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
-       WHERE ($1::int IS NULL OR sub.semester = $1) AND ($2::int[] IS NULL OR sm.student_id = ANY($2))
-       GROUP BY sm.student_id, sub.semester`, params,
+       JOIN students st ON st.id = sm.student_id
+       WHERE ($1::int IS NULL OR sub.semester = $1) AND ($2::int[] IS NULL OR sm.student_id = ANY($2)) ${deptFilter}
+       GROUP BY sm.student_id, sub.semester`, baseParams,
     ).catch(error => { if (error.code === '42P01') return []; throw error; });
     const legacy = await this.dataSource.query(
       `SELECT st.id AS "studentId", sm.sem_no AS semester, TRUE AS published, TRUE AS imported FROM students st
        JOIN student_marks sm ON sm.reg_no = st.registration_number
-       WHERE ($1::int IS NULL OR sm.sem_no = $1) AND ($2::int[] IS NULL OR st.id = ANY($2))
-       GROUP BY st.id, sm.sem_no`, params,
+       WHERE ($1::int IS NULL OR sm.sem_no = $1) AND ($2::int[] IS NULL OR st.id = ANY($2)) ${deptFilter}
+       GROUP BY st.id, sm.sem_no`, baseParams,
     ).catch(error => { if (error.code === '42P01') return []; throw error; });
     const byTerm = new Map<string, { studentId: number; semester: number; published: boolean }>();
     for (const row of [...current, ...legacy]) byTerm.set(`${row.studentId}:${row.semester}`, row);
@@ -412,7 +423,7 @@ export class ResultsService {
   }
 
   async saveMark(user: any, dto: SaveMarkDto) {
-    if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Only administrators can enter marks');
+    if (!isAdminOrHead(user)) throw new ForbiddenException('Insufficient role to enter marks');
     const [subject] = await this.dataSource.query(
       'SELECT id, semester, department_id AS "departmentId", max_internal AS "maxInternal", max_semester AS "maxSemester" FROM subjects WHERE id = $1',
       [dto.subjectId],
@@ -420,16 +431,18 @@ export class ResultsService {
     if (!subject) throw new NotFoundException('Subject not found');
     const [student] = await this.dataSource.query('SELECT id, department_id AS "departmentId" FROM students WHERE id = $1', [dto.studentId]);
     if (!student) throw new NotFoundException('Student not found');
+
+    // Dept head: verify both student and subject belong to their department
+    if (user?.role === UserRole.DEPARTMENT_HEAD) {
+      assertDeptAccess(user, student.departmentId);
+      if (subject.departmentId != null) assertDeptAccess(user, subject.departmentId);
+    }
+
     if (subject.departmentId != null && Number(subject.departmentId) !== Number(student.departmentId)) {
-      throw new BadRequestException('Subject does not belong to this student’s department');
+      throw new BadRequestException('Subject does not belong to this studentâ€™s department');
     }
-    if (dto.internalMark > 40) {
-      throw new BadRequestException('Internal mark cannot exceed 40');
-    }
-    if (dto.semesterMark > 80) {
-      throw new BadRequestException('External mark cannot exceed 80');
-    }
-    // A correction returns the entire semester to draft before its new score is saved.
+    if (dto.internalMark > 40) throw new BadRequestException('Internal mark cannot exceed 40');
+    if (dto.semesterMark > 80) throw new BadRequestException('External mark cannot exceed 80');
     await this.dataSource.query(
       `UPDATE semester_marks sm SET published = FALSE, published_at = NULL
        FROM subjects sub WHERE sm.subject_id = sub.id AND sm.student_id = $1 AND sub.semester = $2`,
@@ -455,7 +468,14 @@ export class ResultsService {
     return this.withGrade(row);
   }
 
-  async publish(studentId: number, semester: number) {
+  async publish(studentId: number, semester: number, user?: any) {
+    if (user && !isAdminOrHead(user)) throw new ForbiddenException('Insufficient role to publish results');
+    if (user && user.role === UserRole.DEPARTMENT_HEAD) {
+      const [student] = await this.dataSource.query(
+        'SELECT department_id AS "departmentId" FROM students WHERE id = $1', [studentId],
+      );
+      if (student) assertDeptAccess(user, student.departmentId);
+    }
     const [student] = await this.dataSource.query('SELECT id FROM students WHERE id = $1', [studentId]);
     if (!student) throw new NotFoundException('Student not found');
     const rows = await this.dataSource.query(

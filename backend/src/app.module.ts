@@ -14,13 +14,14 @@ import { MaterialsModule } from './materials/materials.module';
 import { HallticketModule } from './hallticket/hallticket.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { TimetableModule } from './timetable/timetable.module';
+import { FacultyModule } from './faculty/faculty.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ 
+    ConfigModule.forRoot({
       isGlobal: true,
       envFilePath:'.env',
-      
+
      }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -31,8 +32,6 @@ import { TimetableModule } from './timetable/timetable.module';
         username: config.get('DB_USERNAME', 'postgres'),
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_DATABASE', 'postgres'),
-        // Supabase's pooler presents a certificate signed by Supabase's own CA,
-        // which Node does not trust by default. The connection is still encrypted.
         ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
         entities: [User, Student, Department, FeeTransaction],
         synchronize: false,
@@ -47,6 +46,7 @@ import { TimetableModule } from './timetable/timetable.module';
     HallticketModule,
     DashboardModule,
     TimetableModule,
+    FacultyModule,
   ],
 })
 export class AppModule {}

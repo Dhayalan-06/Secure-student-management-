@@ -17,31 +17,39 @@ export class TimetableController {
   }
 
   @Get('departments')
-  @Roles(UserRole.ADMIN)
-  departments() {
-    return this.timetable.departments();
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  departments(@Req() req: any) {
+    return this.timetable.departments(req.user);
   }
 
   @Get('mine')
   @Roles(UserRole.STUDENT)
   @Header('Cache-Control', 'no-store')
-  mine(@Req() req: any) {
-    return this.timetable.mine(req.user);
+  mine(@Req() req: any, @Query('weekStart') weekStart?: string) {
+    return this.timetable.mine(req.user, weekStart);
   }
 
   @Get()
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   @Header('Cache-Control', 'no-store')
   find(
+    @Req() req: any,
     @Query('academicSession') academicSession: string,
     @Query('departmentId') departmentId: string,
     @Query('semester') semester: string,
+    @Query('weekStart') weekStart?: string,
   ) {
-    return this.timetable.find(academicSession, this.requiredInt(departmentId, 'departmentId'), this.requiredInt(semester, 'semester'));
+    return this.timetable.find(req.user, academicSession, this.requiredInt(departmentId, 'departmentId'), this.requiredInt(semester, 'semester'), weekStart);
+  }
+
+  @Put('day')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  saveDay(@Req() req: any, @Body() body: { academicSession: string; departmentId: number; semester: number; date: string; slots: unknown }) {
+    return this.timetable.saveClassDay(req.user, body);
   }
 
   @Put()
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   save(@Req() req: any, @Body() dto: SaveTimetableDto) {
     return this.timetable.save(req.user, dto);
   }

@@ -24,29 +24,30 @@ export class FeesController {
   constructor(private readonly fees: FeesService) {}
 
   @Get()
-  @Roles(UserRole.ADMIN, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.STUDENT)
   list(@Req() request: any, @Query() query: any) {
     return this.fees.list(request.user, query);
   }
 
   @Get('totals')
-  @Roles(UserRole.ADMIN, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.STUDENT)
   totals(@Req() request: any) {
     return this.fees.totals(request.user);
   }
 
   @Post()
-  @Roles(UserRole.ADMIN)
-  create(@Body() dto: CreateFeeDto) {
-    return this.fees.create(dto);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  create(@Body() dto: CreateFeeDto, @Req() req: any) {
+    return this.fees.create(dto, req.user);
   }
 
   @Patch(':id/status')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateFeeStatusDto,
+    @Req() req: any,
   ) {
-    return this.fees.updateStatus(id, dto.status);
+    return this.fees.updateStatus(id, dto.status, req.user);
   }
 }

@@ -46,7 +46,7 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
     const controller = new AbortController();
     api.get('/materials/departments', { signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setDepartments(data); })
-      .catch(() => {});
+      .catch((e) => { if (!controller.signal.aborted) setError(errorMessage(e, 'Could not load departments')); });
     return () => controller.abort();
   }, [canChooseDepartment]);
 
@@ -147,7 +147,7 @@ export default function MaterialForum({ isAdmin, isStudent, students, activeTab,
 
       <div className="forum-tabs" role="tablist" aria-label="Material Forum sections">
         <button type="button" role="tab" aria-selected={activeTab === 'notes'} className={activeTab === 'notes' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('notes')}>Course Notes</button>
-        <button type="button" role="tab" aria-selected={activeTab === 'pyq'} className={activeTab === 'pyq' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('pyq')}>PYQ's</button>
+        <button type="button" role="tab" aria-selected={activeTab === 'pyq'} className={activeTab === 'pyq' ? 'forum-tab active' : 'forum-tab'} onClick={() => onSwitchTab('pyq')}>PYQ&apos;s</button>
       </div>
 
       {subjectId && (
@@ -235,7 +235,7 @@ function PyqModelPapers({ isAdmin, subjectId, papers, status, onRead, onDownload
           onDone={() => { setShowForm(false); setEditing(null); onSaved(); }} setError={setError} />
       )}
       {status === 'loading' && <p className="forum-hint">Loading papers…</p>}
-      {status === 'ready' && !papers.length && <p className="forum-empty">No PYQ's or practice papers have been uploaded for this subject yet.</p>}
+      {status === 'ready' && !papers.length && <p className="forum-empty">No PYQ&apos;s or practice papers have been uploaded for this subject yet.</p>}
       {status === 'ready' && papers.length > 0 && (
         <>
           <label className="forum-paper-select">Choose a paper

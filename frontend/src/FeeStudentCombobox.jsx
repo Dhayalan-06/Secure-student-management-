@@ -12,10 +12,6 @@ export default function FeeStudentCombobox({ students, status, value, onChange, 
       String(part ?? '').toLowerCase().includes(search)))
     : students;
 
-  function deptLabel(student) {
-    return student?.department?.name ?? (typeof student?.department === 'string' ? student.department : '') ?? '';
-  }
-
   function choose(student) {
     onChange(String(student.id));
     setQuery('');

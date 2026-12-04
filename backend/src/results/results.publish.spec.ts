@@ -44,7 +44,7 @@ describe('Result publication', () => {
     query.mockResolvedValueOnce([{ studentId: 3, semester: 1, published: false },
       { studentId: 3, semester: 2, published: false }])
       .mockResolvedValueOnce([{ studentId: 3, semester: 1, published: true, imported: true }]);
-    expect(await service.statuses(undefined, [3])).toEqual([
+    expect(await service.statuses(undefined, undefined, [3])).toEqual([
       { studentId: 3, semester: 1, published: true, imported: true },
       { studentId: 3, semester: 2, published: false },
     ]);
@@ -53,11 +53,11 @@ describe('Result publication', () => {
 
   it('restricts mark changes and publication endpoints to admin', async () => {
     await expect(service.saveMark({ role: UserRole.STAFF }, {} as any)).rejects.toThrow(ForbiddenException);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.publish)).toEqual([UserRole.ADMIN]);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.saveMark)).toEqual([UserRole.ADMIN]);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.createSubject)).toEqual([UserRole.ADMIN]);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.configureCourse)).toEqual([UserRole.ADMIN]);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.addDepartmentSubject)).toEqual([UserRole.ADMIN]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.publish)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.saveMark)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.createSubject)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.configureCourse)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.addDepartmentSubject)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
   });
 
   it('derives course name and code from the department record', async () => {

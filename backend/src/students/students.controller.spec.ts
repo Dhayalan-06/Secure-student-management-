@@ -58,8 +58,8 @@ describe('StudentsController', () => {
     const student = { id: 7, ...dto };
     service.create.mockResolvedValue(student as never);
 
-    await expect(controller.create(dto as never)).resolves.toEqual(student);
-    expect(service.create).toHaveBeenCalledWith(dto);
+    await expect(controller.create(dto as never, { user: { id: 1 } })).resolves.toEqual(student);
+    expect(service.create).toHaveBeenCalledWith(dto, { id: 1 });
   });
 
   it('updates a student successfully', async () => {
@@ -78,7 +78,7 @@ describe('StudentsController', () => {
     const result = { message: 'Student deleted successfully' };
     service.remove.mockResolvedValue(result as never);
 
-    await expect(controller.remove(7)).resolves.toEqual(result);
-    expect(service.remove).toHaveBeenCalledWith(7);
+    await expect(controller.remove(7, { user: { id: 1 } })).resolves.toEqual(result);
+    expect(service.remove).toHaveBeenCalledWith(7, { id: 1 });
   });
 });

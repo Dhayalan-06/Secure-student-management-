@@ -28,32 +28,30 @@ export class ResultsController {
   }
 
   @Patch('imported-marks/:id')
-  @Roles(UserRole.ADMIN)
-  updateImported(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateImportedMarkDto) {
-    return this.results.updateImported(id, dto);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  updateImported(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateImportedMarkDto, @Req() req: any) {
+    return this.results.updateImported(id, dto, req.user);
   }
 
   @Post('lookup')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF, UserRole.DEPARTMENT_HEAD)
   lookup(@Req() req: any, @Body() dto: RegistrationNumberDto) {
     return this.results.lookup(req.user, dto.registrationNumber);
   }
 
-  // Released semester marksheets plus CMM availability, scoped exactly like lookup.
   @Post('sheets')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF, UserRole.DEPARTMENT_HEAD)
   sheets(@Req() req: any, @Body() dto: RegistrationNumberDto) {
     return this.results.sheets(req.user, dto.registrationNumber);
   }
 
-  // POST keeps the registration number out of URLs, logs and browser history.
   @Post('sheets/pdf')
   @HttpCode(200)
-  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF)
+  @Roles(UserRole.STUDENT, UserRole.ADMIN, UserRole.STAFF, UserRole.DEPARTMENT_HEAD)
   async sheetPdf(
     @Req() req: any,
     @Body() dto: ResultSheetPdfDto,
@@ -71,36 +69,37 @@ export class ResultsController {
   }
 
   @Get('subjects')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY, UserRole.STUDENT)
   listSubjects(@Query('semester') semester?: string, @Query('departmentId') departmentId?: string) {
     return this.results.listSubjects(this.optionalPositiveInt(semester), this.optionalPositiveInt(departmentId));
   }
 
   @Get('imported-internal')
-  @Roles(UserRole.ADMIN)
-  importedInternal(@Query('studentId', ParseIntPipe) studentId: number, @Query('semester', ParseIntPipe) semester: number) {
-    return this.results.importedInternal(studentId, semester);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  importedInternal(@Query('studentId', ParseIntPipe) studentId: number, @Query('semester', ParseIntPipe) semester: number, @Req() req: any) {
+    return this.results.importedInternal(studentId, semester, req.user);
   }
 
   @Post('subjects')
-  @Roles(UserRole.ADMIN)
-  createSubject(@Body() dto: CreateSubjectDto) {
-    return this.results.createSubject(dto);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  createSubject(@Body() dto: CreateSubjectDto, @Req() req: any) {
+    return this.results.createSubject(dto, req.user);
   }
 
   @Get('departments')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   departments() { return this.results.departments(); }
 
   @Post('courses')
-  @Roles(UserRole.ADMIN)
-  configureCourse(@Body() dto: ConfigureCourseDto) { return this.results.configureCourse(dto); }
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  configureCourse(@Body() dto: ConfigureCourseDto, @Req() req: any) { return this.results.configureCourse(dto, req.user); }
 
   @Post('department-subjects')
-  @Roles(UserRole.ADMIN)
-  addDepartmentSubject(@Body() dto: AddDepartmentSubjectDto) { return this.results.addDepartmentSubject(dto); }
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  addDepartmentSubject(@Body() dto: AddDepartmentSubjectDto, @Req() req: any) { return this.results.addDepartmentSubject(dto, req.user); }
 
   @Get('marks')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   listMarks(
     @Req() req: any,
     @Query('semester') semester?: string,
@@ -110,22 +109,22 @@ export class ResultsController {
   }
 
   @Get('statuses')
-  @Roles(UserRole.ADMIN)
-  statuses(@Query('semester') semester?: string, @Query('studentIds') studentIds?: string) {
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  statuses(@Req() req: any, @Query('semester') semester?: string, @Query('studentIds') studentIds?: string) {
     const ids = studentIds?.split(',').map(value => this.optionalPositiveInt(value));
     if (ids && ids.length > 100) throw new BadRequestException('Select at most 100 students');
-    return this.results.statuses(this.optionalPositiveInt(semester), ids);
+    return this.results.statuses(req.user, this.optionalPositiveInt(semester), ids);
   }
 
   @Post('marks')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   saveMark(@Req() req: any, @Body() dto: SaveMarkDto) {
     return this.results.saveMark(req.user, dto);
   }
 
   @Post('publish')
-  @Roles(UserRole.ADMIN)
-  publish(@Body() dto: PublishResultDto) {
-    return this.results.publish(dto.studentId, dto.semester);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  publish(@Req() req: any, @Body() dto: PublishResultDto) {
+    return this.results.publish(dto.studentId, dto.semester, req.user);
   }
 }

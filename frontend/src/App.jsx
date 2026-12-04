@@ -5,7 +5,6 @@ import ResultsPanel from './ResultsPanel';
 import IssueResults from './IssueResults';
 import StudentRegister from './StudentRegister';
 import AuthPage from './AuthPage';
-import { DEPARTMENTS } from './departments';
 import RegistryShell from './RegistryShell';
 import WorkspaceHome from './WorkspaceHome';
 import FeeStudentCombobox from './FeeStudentCombobox';
@@ -183,6 +182,7 @@ export default function App() {
 
   const role = String(user?.role || '').toUpperCase();
   const isAdmin = role === 'ADMIN';
+  const canManageTimetable = isAdmin || role === 'DEPARTMENT_HEAD';
   const isStudent = role === 'STUDENT';
   const canViewFees = isAdmin || role === 'STUDENT';
   const allowedPages = workspacePages.filter((page) =>
@@ -963,7 +963,7 @@ export default function App() {
           </section>
         )}
         {workspacePage.id === 'timetable' && (
-          <Timetable isAdmin={isAdmin} isStudent={isStudent} />
+          <Timetable isAdmin={canManageTimetable} isStudent={isStudent} />
         )}
         {workspacePage.id === 'issue-results' && isAdmin && <IssueResults initialEdit={state} />}
         {workspacePage.id === 'hallticket-forum' && (

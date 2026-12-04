@@ -38,7 +38,7 @@ describe('Registration number results lookup', () => {
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining('st.registration_number = $1 AND st.user_id = $2'), ['CS/24-1', student.id],
     );
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.listMarks)).toEqual([UserRole.ADMIN]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.listMarks)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
   });
 
   it('returns an empty report when the identified student has no marks', async () => {

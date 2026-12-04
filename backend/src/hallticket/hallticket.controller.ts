@@ -13,6 +13,8 @@ import { HallticketService } from './hallticket.service';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
 import { IssueTicketDto } from './dto/issue-ticket.dto';
 
+const HEAD_AND_ADMIN = [UserRole.ADMIN, UserRole.DEPARTMENT_HEAD];
+
 @Controller('hallticket')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class HallticketController {
@@ -25,15 +27,16 @@ export class HallticketController {
   }
 
   @Get('departments')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   departments() {
     return this.hallticket.departments();
   }
 
   @Get('students')
-  @Roles(UserRole.ADMIN)
-  students(@Query('departmentId') departmentId: string, @Query('semester') semester: string, @Query('search') search?: string) {
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  students(@Req() req: any, @Query('departmentId') departmentId: string, @Query('semester') semester: string, @Query('search') search?: string) {
     return this.hallticket.studentsFor(
+      req.user,
       this.requiredInt(departmentId, 'departmentId'),
       this.requiredInt(semester, 'semester'),
       search,
@@ -41,31 +44,31 @@ export class HallticketController {
   }
 
   @Get('sessions')
-  @Roles(UserRole.ADMIN)
-  listSessions() {
-    return this.hallticket.listSessions();
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  listSessions(@Req() req: any) {
+    return this.hallticket.listSessions(req.user);
   }
 
   @Post('sessions')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   createSession(@Req() req: any, @Body() dto: CreateExamSessionDto) {
     return this.hallticket.createSession(req.user, dto);
   }
 
   @Get('sessions/:id/subjects')
-  @Roles(UserRole.ADMIN)
-  listSessionSubjects(@Param('id', ParseIntPipe) id: number) {
-    return this.hallticket.listSessionSubjects(id);
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  listSessionSubjects(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.hallticket.listSessionSubjects(id, req.user);
   }
 
   @Get('template')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   templateStatus() {
     return this.hallticket.templateStatus();
   }
 
   @Post('template')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   @UseInterceptors(FileInterceptor('file', {
     storage: uploadStorage,
     limits: { fileSize: 10 * 1024 * 1024 },
@@ -77,13 +80,15 @@ export class HallticketController {
   }
 
   @Get('preview')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   async preview(
+    @Req() req: any,
     @Query('sessionId') sessionId: string,
     @Query('studentId') studentId: string,
     @Res({ passthrough: true }) res: Response,
   ) {
     const buffer = await this.hallticket.preview(
+      req.user,
       this.requiredInt(sessionId, 'sessionId'),
       this.requiredInt(studentId, 'studentId'),
     );
@@ -92,13 +97,13 @@ export class HallticketController {
   }
 
   @Post('issue')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   issue(@Req() req: any, @Body() dto: IssueTicketDto) {
     return this.hallticket.issue(req.user, dto.sessionId, dto.studentId);
   }
 
   @Post('batch-issue')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   batchIssue(@Req() req: any, @Body() body: { departmentId: number; semester: number; studentIds: number[] }) {
     const departmentId = Number(body?.departmentId);
     const semester = Number(body?.semester);
@@ -115,7 +120,7 @@ export class HallticketController {
   }
 
   @Get(':id/file')
-  @Roles(UserRole.ADMIN, UserRole.STUDENT)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STUDENT)
   async file(
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
