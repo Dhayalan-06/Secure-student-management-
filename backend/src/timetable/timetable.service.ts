@@ -2,6 +2,7 @@ import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { randomInt } from 'crypto';
 import { UserRole } from '../users/user.entity';
 import { assertDeptAccess } from '../common/utils/dept-scope';
 import { SaveTimetableDto } from './dto/save-timetable.dto';
@@ -87,7 +88,7 @@ function storageError(error: any): never {
   throw error;
 }
 
-/** A stable, varied week. The seed changes by student and session; it never changes on refresh. */
+/** A reproducible week for a given seed. Saved weeks never change on refresh. */
 export function generateStudentDays(subjects: { name: string }[], seed: number): TimetableDays {
   if (!subjects.length) return emptyDays();
   let state = seed >>> 0;
@@ -100,6 +101,7 @@ export function generateStudentDays(subjects: { name: string }[], seed: number):
   };
   const days = emptyDays();
   const counts = subjects.map(() => 0);
+  const periodCounts = Array.from({ length: PERIODS }, () => subjects.map(() => 0));
   for (let d = 0; d < DAYS.length; d++) {
     const free = new Set<number>();
     if (d === 5) {
@@ -108,18 +110,30 @@ export function generateStudentDays(subjects: { name: string }[], seed: number):
       free.add(1 + Math.floor(random() * (PERIODS - 2)));
     }
     let previous = -1;
-    const today = new Set<number>();
+    const today = subjects.map(() => 0);
     for (let p = 0; p < PERIODS; p++) {
       if (free.has(p)) continue;
       const candidates = subjects.map((_, i) => i).filter((i) => i !== previous);
       const pool = candidates.length ? candidates : subjects.map((_, i) => i);
-      pool.sort((a, b) => (counts[a] + (today.has(a) ? 1 : 0)) - (counts[b] + (today.has(b) ? 1 : 0)));
-      const least = counts[pool[0]] + (today.has(pool[0]) ? 1 : 0);
-      const tied = pool.filter((i) => counts[i] + (today.has(i) ? 1 : 0) === least);
-      const index = tied[Math.floor(random() * tied.length)];
+      const least = Math.min(...counts);
+      // Vary both the day's order and which subject occupies each period. The
+      // count penalties still keep the total teaching load reasonably balanced.
+      let best = pool[0];
+      let bestScore = -Infinity;
+      for (const i of pool) {
+        const twoAgo = p >= 2 && days[d][p - 2]?.subject === subjects[i].name ? 1 : 0;
+        const score = random() * 4
+          - (counts[i] - least) * 1.1
+          - today[i] * 0.65
+          - periodCounts[p][i] * 1.25
+          - twoAgo * 1.1;
+        if (score > bestScore) { best = i; bestScore = score; }
+      }
+      const index = best;
       days[d][p] = { subject: subjects[index].name, teacher: '', type: /\b(lab|practical|workshop)\b/i.test(subjects[index].name) ? 'lab' : 'theory' };
       counts[index]++;
-      today.add(index);
+      today[index]++;
+      periodCounts[p][index]++;
       previous = index;
     }
   }
@@ -331,6 +345,20 @@ export class TimetableService {
       academicSession: dto.academicSession, departmentId: department.id, departmentName: department.name,
       semester: dto.semester, saved: true, updatedAt: result.updatedAt, days,
     };
+  }
+
+  /** Explicitly replace a shared week; never reshuffle an existing timetable on read. */
+  async shuffle(user: { id: number; role?: string; departmentId?: number }, scope: {
+    academicSession: string; departmentId: number; semester: number;
+  }) {
+    if (!isAcademicSession(scope.academicSession)) throw new BadRequestException('Invalid academic session');
+    if (!Number.isInteger(scope.departmentId) || scope.departmentId < 1) throw new BadRequestException('Invalid department');
+    if (!Number.isInteger(scope.semester) || scope.semester < 1 || scope.semester > 8) throw new BadRequestException('Invalid semester');
+    if (user.role === UserRole.DEPARTMENT_HEAD) assertDeptAccess(user, scope.departmentId);
+    const subjects = await this.subjects(scope.departmentId, scope.semester);
+    if (!subjects.length) throw new BadRequestException('Add subjects for this department and semester before shuffling');
+    const days = generateStudentDays(subjects, randomInt(0, 0x100000000));
+    return this.save(user, { ...scope, days });
   }
 
   /** Students see the shared timetable for their linked department and current semester. */

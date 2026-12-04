@@ -2,13 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Timetable from './Timetable';
 import { api } from './services/api';
 
-jest.mock('./services/api', () => ({ api: { get: jest.fn(), put: jest.fn() } }));
+jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }));
 
 const week = () => Array.from({ length: 6 }, () => Array.from({ length: 8 }, () => null));
 // Wednesday 2 Dec 2026, so the selected day is a weekday.
 beforeAll(() => { jest.useFakeTimers({ now: new Date(2026, 11, 2, 10), doNotFake: ['setTimeout', 'clearTimeout', 'queueMicrotask', 'nextTick', 'setImmediate'] }); });
 afterAll(() => jest.useRealTimers());
-beforeEach(() => { api.get.mockReset(); api.put.mockReset(); });
+beforeEach(() => { api.get.mockReset(); api.post.mockReset(); api.put.mockReset(); });
 
 function adminData(days = week()) {
   api.get.mockImplementation((url) => Promise.resolve({
@@ -45,7 +45,7 @@ test('admin loads the scoped timetable, keeps focus while typing, validates and 
   }));
 });
 
-test('class timetable offers department semester subjects and an explicit save', async () => {
+test('class timetable offers department semester subjects and an explicit shuffle', async () => {
   const suggestedDays = week();
   suggestedDays[2][0] = { subject: 'Surveying', teacher: '', type: 'theory' };
   const subjects = [{ id: 10, code: 'CE301', name: 'Surveying' }];
@@ -56,11 +56,11 @@ test('class timetable offers department semester subjects and an explicit save',
       saved, updatedAt: null, subjects, suggestedDays, days: suggestedDays } }));
   render(<Timetable isAdmin />);
   await screen.findByText(/No timetable saved yet for Civil/);
-  api.put.mockImplementationOnce(() => { saved = true; return Promise.resolve({ data: { academicSession: '2026-27', departmentId: 2, departmentName: 'Civil', semester: 1,
+  api.post.mockImplementationOnce(() => { saved = true; return Promise.resolve({ data: { academicSession: '2026-27', departmentId: 2, departmentName: 'Civil', semester: 1,
     saved: true, updatedAt: 'now', days: suggestedDays } }); });
-  fireEvent.click(screen.getByRole('button', { name: 'Save subject-based week' }));
-  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/timetable', expect.objectContaining({
-    departmentId: 2, semester: 1, days: suggestedDays,
+  fireEvent.click(screen.getByRole('button', { name: 'Generate and save shuffled week' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/timetable/shuffle', expect.objectContaining({
+    departmentId: 2, semester: 1,
   })));
   await screen.findByText(/Saved · Civil/);
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Wednesday' }));

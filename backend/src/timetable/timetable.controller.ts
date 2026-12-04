@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -52,5 +52,11 @@ export class TimetableController {
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   save(@Req() req: any, @Body() dto: SaveTimetableDto) {
     return this.timetable.save(req.user, dto);
+  }
+
+  @Post('shuffle')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  shuffle(@Req() req: any, @Body() body: { academicSession: string; departmentId: number; semester: number }) {
+    return this.timetable.shuffle(req.user, body);
   }
 }

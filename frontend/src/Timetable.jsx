@@ -632,20 +632,20 @@ export default function Timetable({ isAdmin, isStudent }) {
     }
   }
 
-  async function saveSuggestedWeek() {
-    if (!load.data?.suggestedDays?.flat().some(Boolean)) return;
-    if (load.data.saved && !window.confirm('Replace the saved class week with a new week based on this department’s subjects?')) return;
+  async function shuffleWeek() {
+    if (!load.data?.subjects?.length) return;
+    if (load.data.saved && !window.confirm('Shuffle and replace the saved class week? Any manual weekly edits will be replaced. Date-specific edits remain.')) return;
     setSaving(true);
     setNotice(null);
     try {
-      const { data } = await api.put('/timetable', {
-        academicSession: session, departmentId: Number(departmentId), semester: Number(semester), days: load.data.suggestedDays,
+      const { data } = await api.post('/timetable/shuffle', {
+        academicSession: session, departmentId: Number(departmentId), semester: Number(semester),
       });
       setLoad({ status: 'ready', data: { ...load.data, ...data }, error: '' });
-      setNotice({ tone: 'success', text: `Subject-based week saved for ${data.departmentName} · Semester ${ROMAN[data.semester - 1]}.` });
+      setNotice({ tone: 'success', text: `Shuffled week saved for ${data.departmentName} · Semester ${ROMAN[data.semester - 1]}.` });
       setLoadAttempt((n) => n + 1);
     } catch (e) {
-      setNotice({ tone: 'error', text: errorMessage(e, 'Could not save the subject-based week.') });
+      setNotice({ tone: 'error', text: errorMessage(e, 'Could not shuffle the class week.') });
     } finally {
       setSaving(false);
     }
@@ -695,8 +695,8 @@ export default function Timetable({ isAdmin, isStudent }) {
           </p>
         )}
         {isAdmin && load.status === 'ready' && load.data.subjects?.length > 0 && (
-          <button type="button" style={S.navBtn} disabled={saving || editMode} onClick={saveSuggestedWeek}>
-            {load.data.saved ? 'Replace week using subjects' : 'Save subject-based week'}
+          <button type="button" style={S.navBtn} disabled={saving || editMode} onClick={shuffleWeek}>
+            {load.data.saved ? 'Shuffle subjects for week' : 'Generate and save shuffled week'}
           </button>
         )}
         {isStudent && load.status === 'ready' && load.data.status === 'ready' && (

@@ -46,6 +46,36 @@ describe('Class timetable', () => {
     }
   });
 
+  it('varies subject order between days without changing the saved seed result', () => {
+    const subjects = ['Surveying', 'Structures', 'Mechanics', 'Mathematics', 'Materials'].map((name) => ({ name }));
+    const days = generateStudentDays(subjects, 42);
+    const starts = days.slice(0, 5).map((day) => day.filter(Boolean).slice(0, 4).map((slot) => slot?.subject).join(','));
+    expect(new Set(starts).size).toBeGreaterThanOrEqual(3);
+    expect(days).toEqual(generateStudentDays(subjects, 42));
+  });
+
+  it('allows only the assigned department to shuffle a scope', async () => {
+    await expect(service.shuffle({ id: 7, role: UserRole.DEPARTMENT_HEAD, departmentId: 2 }, {
+      academicSession: '2026-27', departmentId: 3, semester: 1,
+    })).rejects.toThrow();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('shuffles only eligible subjects and saves the shared class week', async () => {
+    query.mockResolvedValueOnce([{ id: 10, code: 'CE301', name: 'Surveying' }, { id: 11, code: 'CE302', name: 'Structures' }])
+      .mockResolvedValueOnce([{ id: 2, name: 'Civil' }])
+      .mockResolvedValueOnce([{ updatedAt: 'now' }]);
+    const result = await service.shuffle({ id: 7, role: UserRole.DEPARTMENT_HEAD, departmentId: 2 }, {
+      academicSession: '2026-27', departmentId: 2, semester: 3,
+    });
+    expect(query.mock.calls[0][1]).toEqual([3, 2]);
+    expect(query.mock.calls[2][0]).toContain('INSERT INTO class_timetables');
+    const saved = JSON.parse(query.mock.calls[2][1][3]);
+    expect(saved.flat().filter(Boolean).every((slot: any) => ['Surveying', 'Structures'].includes(slot.subject))).toBe(true);
+    expect(result.saved).toBe(true);
+    expect(Reflect.getMetadata(ROLES_KEY, TimetableController.prototype.shuffle)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+  });
+
   it('upserts the whole week as JSONB in a single query', async () => {
     const days = emptyDays();
     days[0][0] = { subject: 'Maths', teacher: '', type: 'theory' };
