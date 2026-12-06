@@ -39,21 +39,23 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
     const sheets = await results.sheets(admin, '820321205001');
     expect(sheets.releasedSemesters).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(sheets.cmm).toMatchObject({ available: true, requiredSemesters: [1, 2, 3, 4, 5, 6, 7, 8], missingSemesters: [] });
-    expect(sheets.cmm.overall).toMatchObject({ subjects: 16, percentage: 78.5, cgpa: 7.85, grade: 'A', result: 'PASS' });
+    // R2021: 72 is A (8 points), 85 is A+ (9); equal 3-credit subjects give a CGPA of 8.5, not percentage ÷ 10.
+    expect(sheets.cmm.overall).toMatchObject({ subjects: 16, percentage: 78.5, cgpa: 8.5, grade: 'A', result: 'PASS' });
     expect(sheets.student.branch).toBe('Electrical and Electronics Engineering (EEE)');
     expect(sheets.semesters[0]).toMatchObject({
       semester: 1, source: 'imported',
       rows: [
-        { subjectCode: 'MA101', internal: 30, maxInternal: 40, external: 70, maxExternal: 100, total: 72, grade: 'A', result: 'PASS' },
-        { subjectCode: 'PH102', internal: null, maxInternal: null, external: 85, maxExternal: 100, total: 85, grade: 'A+', result: 'PASS' },
+        { subjectCode: 'MA101', internal: 30, maxInternal: 40, external: 70, maxExternal: 100, total: 72, grade: 'A', gradePoint: 8, credits: 3, result: 'PASS' },
+        { subjectCode: 'PH102', internal: null, maxInternal: null, external: 85, maxExternal: 100, total: 85, grade: 'A+', gradePoint: 9, credits: 3, result: 'PASS' },
       ],
-      totals: { subjects: 2, passed: 2, reappear: 0, marks: 157, maxMarks: 200, percentage: 78.5, grade: 'A', result: 'PASS' },
+      totals: { subjects: 2, passed: 2, reappear: 0, marks: 157, maxMarks: 200, percentage: 78.5, grade: 'A', result: 'PASS',
+        sgpa: 8.5, credits: 6, hasArrears: false },
     });
 
     stub([], importedTerms([1, 2, 3, 4, 5, 6, 7, 8]));
     const memo = await results.consolidatedMemo(admin, '820321205001');
     expect(memo.semesters.map(sheet => sheet.semester)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(memo.overall).toMatchObject({ subjects: 16, passed: 16, marks: 1256, maxMarks: 1600, percentage: 78.5, cgpa: 7.85, grade: 'A' });
+    expect(memo.overall).toMatchObject({ subjects: 16, passed: 16, marks: 1256, maxMarks: 1600, percentage: 78.5, cgpa: 8.5, credits: 48, grade: 'A' });
   });
 
   it('withholds the CMM for a 6-semester student but still serves each released semester', async () => {
@@ -97,38 +99,39 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
     expect(sheets.releasedSemesters).toEqual([1, 2, 3, 4, 5, 6, 8]);
     expect(sheets.cmm).toMatchObject({ available: false, missingSemesters: [7] });
     const eighth = sheets.semesters.find(sheet => sheet.semester === 8)!;
-    // A legitimate zero internal survives: 0 + 72 Ã— 0.75 = 54.
+    // A legitimate zero internal survives: 0 + 72 × 0.75 = 54, grade C (5 points) under R2021.
     expect(eighth).toMatchObject({ source: 'published', rows: [
-      { subjectCode: 'EE3801', subjectName: 'Project Work', internal: 0, maxInternal: 40, external: 72, maxExternal: 80, total: 54, grade: 'B' },
+      { subjectCode: 'EE3801', subjectName: 'Project Work', internal: 0, maxInternal: 40, external: 72, maxExternal: 80, total: 54, grade: 'C', gradePoint: 5 },
     ] });
   });
 
   it('applies the grade cut-offs exactly at a boundary and just below it', async () => {
     stub(
       [
-        { ...base, subjectId: 1, subjectCode: 'A', subjectName: 'At 40', semester: 1, internalMark: 10, semesterMark: 40, published: true },
-        { ...base, subjectId: 2, subjectCode: 'B', subjectName: 'At 39.25', semester: 1, internalMark: 10, semesterMark: 39, published: true },
+        { ...base, subjectId: 1, subjectCode: 'A', subjectName: 'At 50', semester: 1, internalMark: 20, semesterMark: 40, published: true },
+        { ...base, subjectId: 2, subjectCode: 'B', subjectName: 'At 49.25', semester: 1, internalMark: 20, semesterMark: 39, published: true },
       ],
       [
-        { markId: 1, semester: 2, subjectCode: 'C', subjectName: 'At 90', score: 100, internalMark: 30 },
-        { markId: 2, semester: 2, subjectCode: 'D', subjectName: 'At 89.4', score: 99, internalMark: 30 },
+        { markId: 1, semester: 2, subjectCode: 'C', subjectName: 'At 91', score: 100, internalMark: 31 },
+        { markId: 2, semester: 2, subjectCode: 'D', subjectName: 'At 90.4', score: 99, internalMark: 31 },
         { markId: 3, semester: 2, subjectCode: 'E', subjectName: 'Ungraded', score: null, internalMark: null },
       ],
     );
     const sheets = await results.sheets(admin, 'R-1');
     expect(sheets.semesters[0].rows.map(row => [row.total, row.grade, row.result]))
-      .toEqual([[40, 'C', 'PASS'], [39.25, 'Fail', 'RA']]);
-    expect(sheets.semesters[0].totals).toMatchObject({ result: 'RA', reappear: 1 });
+      .toEqual([[50, 'C', 'PASS'], [49.25, 'U', 'RA']]);
+    // The arrear stays out of the SGPA: only the cleared C (5 points) counts.
+    expect(sheets.semesters[0].totals).toMatchObject({ result: 'RA', reappear: 1, sgpa: 5, credits: 3, hasArrears: true });
     expect(sheets.semesters[1].rows.map(row => [row.total, row.grade, row.result]))
-      .toEqual([[90, 'O', 'PASS'], [89.4, 'A+', 'PASS'], [null, null, 'PENDING']]);
+      .toEqual([[91, 'O', 'PASS'], [90.4, 'A+', 'PASS'], [null, null, 'PENDING']]);
     expect(sheets.semesters[1].totals).toMatchObject({ subjects: 3, pending: 1, maxMarks: 200, result: 'PENDING' });
   });
 
-  it('keeps an aggregate that lands exactly on 40 at grade C', () => {
+  it('keeps an aggregate that lands exactly on the pass mark of 50 at grade C', () => {
     const row = (total: number) => ({ subjectCode: 'X', subjectName: 'X', internal: null, maxInternal: null,
-      external: null, maxExternal: null, total, grade: null, result: 'PASS' as const });
-    expect(totalsFor([row(39.5), row(40.5)])).toMatchObject({ percentage: 40, grade: 'C' });
-    expect(totalsFor([row(39.5), row(40.49)])).toMatchObject({ percentage: 39.99, grade: 'Fail' });
+      external: null, maxExternal: null, total, grade: null, gradePoint: null, credits: 3, result: 'PASS' as const });
+    expect(totalsFor([row(49.5), row(50.5)])).toMatchObject({ percentage: 50, grade: 'C' });
+    expect(totalsFor([row(49.5), row(50.49)])).toMatchObject({ percentage: 49.99, grade: 'U' });
   });
 
   it('scopes a student to their own record, so another number is not found', async () => {

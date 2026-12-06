@@ -74,6 +74,12 @@ export class ResultsController {
     return this.results.listSubjects(this.optionalPositiveInt(semester), this.optionalPositiveInt(departmentId));
   }
 
+  @Patch('subjects/:id/credits')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  updateSubjectCredits(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body('credits') credits: unknown) {
+    return this.results.updateSubjectCredits(req.user, id, Number(credits));
+  }
+
   @Get('imported-internal')
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   importedInternal(@Query('studentId', ParseIntPipe) studentId: number, @Query('semester', ParseIntPipe) semester: number, @Req() req: any) {
@@ -116,8 +122,26 @@ export class ResultsController {
     return this.results.statuses(req.user, this.optionalPositiveInt(semester), ids);
   }
 
+  @Get('subject-marks/:subjectId')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY)
+  subjectMarksheet(@Req() req: any, @Param('subjectId', ParseIntPipe) subjectId: number) {
+    return this.results.subjectMarksheet(req.user, subjectId);
+  }
+
+  @Get('grade-scale')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY, UserRole.STUDENT)
+  gradeScale() {
+    return this.results.gradeScale();
+  }
+
+  @Post('recompute-cgpa')
+  @Roles(UserRole.ADMIN)
+  recomputeAllCgpa() {
+    return this.results.recomputeAllCgpa();
+  }
+
   @Post('marks')
-  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY)
   saveMark(@Req() req: any, @Body() dto: SaveMarkDto) {
     return this.results.saveMark(req.user, dto);
   }

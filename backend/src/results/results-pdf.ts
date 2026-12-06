@@ -213,20 +213,23 @@ export function renderSemesterMarksheetPdf(sheets: ResultSheets, sheet: Semester
   const done = collect(doc);
   let y = documentHead(doc, 'Semester Marksheet', sheets.student, [['Semester :', semesterLabel(sheet.semester)]]);
 
-  const fixed = 66 + 58 + 58 + 58 + 42 + 50;
+  const fixed = 62 + 52 + 52 + 52 + 36 + 34 + 30 + 46;
   const columns: Column[] = [
-    { head: 'Subject Code', width: 66 },
+    { head: 'Subject Code', width: 62 },
     { head: 'Subject Title', width: CW - fixed, align: 'left' },
-    { head: 'Internal', width: 58 },
-    { head: 'External', width: 58 },
-    { head: 'Total / 100', width: 58 },
-    { head: 'Grade', width: 42 },
-    { head: 'Result', width: 50 },
+    { head: 'Internal', width: 52 },
+    { head: 'External', width: 52 },
+    { head: 'Total / 100', width: 52 },
+    { head: 'Credits', width: 36 },
+    { head: 'Grade', width: 34 },
+    { head: 'GP', width: 30 },
+    { head: 'Result', width: 46 },
   ];
   y = table(doc, y, columns, sheet.rows.map(row => ({
     fail: row.result === 'RA',
     cells: [row.subjectCode, row.subjectName, mark(row.internal, row.maxInternal), mark(row.external, row.maxExternal),
-      row.total === null ? '—' : row.total.toFixed(2), row.grade ?? '—', row.result],
+      row.total === null ? '—' : row.total.toFixed(2), String(row.credits), row.grade ?? '—',
+      row.gradePoint === null ? '—' : String(row.gradePoint), row.result],
   })), 17);
 
   const t = sheet.totals;
@@ -234,9 +237,9 @@ export function renderSemesterMarksheetPdf(sheets: ResultSheets, sheet: Semester
     ['Subjects', String(t.subjects)],
     ['Passed', String(t.passed)],
     ['Re-appearance', String(t.reappear)],
-    ['Marks', t.maxMarks ? `${t.marks.toFixed(2)} / ${t.maxMarks}` : '—'],
     ['Percentage', pct(t)],
-    ['Grade', t.grade ?? '—'],
+    ['Credits earned', String(t.credits)],
+    ['SGPA', t.sgpa === null ? '—' : t.sgpa.toFixed(2)],
     ['Result', t.result],
   ]);
   if (sheet.source === 'imported') {
@@ -277,15 +280,15 @@ export function renderConsolidatedMemoPdf(memo: ConsolidatedMemo): Promise<Buffe
   y = ensureSpace(doc, y + 14, 18 * 10 + 20);
   doc.font('Times-Bold').fontSize(10).fillColor(TEAL_HD).text('Semester-wise Abstract', ML, y, { width: CW, align: 'center' });
   y = doc.y + 6;
-  const share = CW / 6;
+  const share = CW / 7;
   y = table(doc, y, [
     { head: 'Semester', width: share }, { head: 'Subjects', width: share }, { head: 'Marks', width: share },
-    { head: 'Percentage', width: share }, { head: 'Grade', width: share }, { head: 'Result', width: share },
+    { head: 'Percentage', width: share }, { head: 'Credits', width: share }, { head: 'SGPA', width: share }, { head: 'Result', width: share },
   ], memo.semesters.map(sheet => ({
     fail: sheet.totals.result === 'RA',
     cells: [ROMAN[sheet.semester - 1], String(sheet.totals.subjects),
       sheet.totals.maxMarks ? `${sheet.totals.marks.toFixed(2)} / ${sheet.totals.maxMarks}` : '—',
-      pct(sheet.totals), sheet.totals.grade ?? '—', sheet.totals.result],
+      pct(sheet.totals), String(sheet.totals.credits), sheet.totals.sgpa === null ? '—' : sheet.totals.sgpa.toFixed(2), sheet.totals.result],
   })), 16);
 
   const o = memo.overall;
@@ -293,7 +296,7 @@ export function renderConsolidatedMemoPdf(memo: ConsolidatedMemo): Promise<Buffe
     ['Subjects', String(o.subjects)],
     ['Passed', String(o.passed)],
     ['Re-appearance', String(o.reappear)],
-    ['Aggregate', o.maxMarks ? `${o.marks.toFixed(2)} / ${o.maxMarks}` : '—'],
+    ['Credits', String(o.credits)],
     ['Percentage', pct(o)],
     ['CGPA', o.cgpa === null ? '—' : o.cgpa.toFixed(2)],
     ['Grade', o.grade ?? '—'],

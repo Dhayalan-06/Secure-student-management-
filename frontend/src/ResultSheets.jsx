@@ -29,6 +29,7 @@ async function errorMessage(error, fallback) {
 }
 
 const pct = (totals) => (totals.percentage === null ? '—' : `${totals.percentage.toFixed(2)}%`);
+const gpa = (value) => (value === null || value === undefined ? '—' : Number(value).toFixed(2));
 const mark = (value, max) => (value === null || value === undefined ? '—' : max ? `${value} / ${max}` : String(value));
 const semesterName = (n) => `Semester ${n} (${ROMAN[n - 1] ?? n})`;
 
@@ -173,7 +174,8 @@ export function SemesterMarksheet({ sheets, semester, onSemesterChange }) {
             <thead>
               <tr>
                 <th scope="col">Subject Code</th><th scope="col">Subject Title</th><th scope="col">Internal</th>
-                <th scope="col">External</th><th scope="col">Total / 100</th><th scope="col">Grade</th><th scope="col">Result</th>
+                <th scope="col">External</th><th scope="col">Total / 100</th><th scope="col">Credits</th>
+                <th scope="col">Grade</th><th scope="col">Grade point</th><th scope="col">Result</th>
               </tr>
             </thead>
             <tbody>
@@ -184,7 +186,9 @@ export function SemesterMarksheet({ sheets, semester, onSemesterChange }) {
                   <td data-label="Internal">{mark(row.internal, row.maxInternal)}</td>
                   <td data-label="External">{mark(row.external, row.maxExternal)}</td>
                   <td data-label="Total">{row.total === null ? '—' : row.total.toFixed(2)}</td>
+                  <td data-label="Credits">{row.credits ?? '—'}</td>
                   <td data-label="Grade">{row.grade ?? '—'}</td>
+                  <td data-label="Grade point">{row.gradePoint ?? '—'}</td>
                   <td data-label="Result">{row.result}</td>
                 </tr>
               ))}
@@ -193,9 +197,12 @@ export function SemesterMarksheet({ sheets, semester, onSemesterChange }) {
         </div>
         <Figures items={[
           ['Subjects', String(t.subjects)], ['Passed', String(t.passed)], ['Re-appearance', String(t.reappear)],
-          ['Marks', t.maxMarks ? `${t.marks.toFixed(2)} / ${t.maxMarks}` : '—'], ['Percentage', pct(t)],
-          ['Grade', t.grade ?? '—'], ['Result', t.result],
+          ['Percentage', pct(t)], ['Credits earned', String(t.credits ?? '—')], ['SGPA', gpa(t.sgpa)],
+          ['CGPA to date', gpa(sheets.cumulative?.cgpa)], ['Result', t.result],
         ]} />
+        {t.hasArrears && (
+          <p className="rs-note">Subjects marked RA are kept out of the SGPA and CGPA until they are cleared.</p>
+        )}
         {sheet.source === 'imported' && (
           <p className="rs-note">Historical marksheet: the external mark is out of 100 and carries 60% of the total when an internal mark is recorded.</p>
         )}
@@ -230,7 +237,7 @@ export function ConsolidatedMemo({ sheets }) {
               <tbody key={sheet.semester}>
                 <tr className="rs-band">
                   <th scope="rowgroup" colSpan={5}>
-                    {semesterName(sheet.semester)} · {sheet.totals.subjects} subject{sheet.totals.subjects === 1 ? '' : 's'} · {pct(sheet.totals)} · Grade {sheet.totals.grade ?? '—'} · {sheet.totals.result}
+                    {semesterName(sheet.semester)} · {sheet.totals.subjects} subject{sheet.totals.subjects === 1 ? '' : 's'} · {pct(sheet.totals)} · SGPA {gpa(sheet.totals.sgpa)} · {sheet.totals.result}
                   </th>
                 </tr>
                 {sheet.rows.map((row, index) => (
@@ -248,8 +255,8 @@ export function ConsolidatedMemo({ sheets }) {
         </div>
         <Figures items={[
           ['Subjects', String(o.subjects)], ['Passed', String(o.passed)], ['Re-appearance', String(o.reappear)],
-          ['Aggregate', o.maxMarks ? `${o.marks.toFixed(2)} / ${o.maxMarks}` : '—'], ['Percentage', pct(o)],
-          ['CGPA', o.cgpa === null ? '—' : o.cgpa.toFixed(2)], ['Grade', o.grade ?? '—'], ['Result', o.result],
+          ['Credits', String(o.credits ?? '—')], ['Percentage', pct(o)],
+          ['CGPA', gpa(o.cgpa)], ['Grade', o.grade ?? '—'], ['Result', o.result],
         ]} />
         <SheetFoot sheets={sheets} />
       </article>

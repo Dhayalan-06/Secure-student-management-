@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import ResultsPanel from './ResultsPanel';
 import { DEFAULT_PAGE_SIZE, PageNavigation, PageSizeControl } from './TablePagination';
 import { api } from './services/api';
-import { conductFor, gradeFor } from './resultGrades';
+import { conductFor, gradeFor, gradePointFor, PASS_MARK, sgpaOf } from './resultGrades';
 import Select from './Select.jsx';
 
 const semesters = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -124,6 +124,10 @@ export default function IssueResults({ initialEdit = null }) {
   });
   const total = valid ? subjects.reduce((sum, subject) => sum + score(entries[subject.id].internal, entries[subject.id].external), 0) : null;
   const percentage = total === null ? null : total / subjects.length;
+  const sgpa = total === null ? null : sgpaOf(subjects.map((subject) => {
+    const value = score(entries[subject.id].internal, entries[subject.id].external);
+    return { credits: subject.credits, gradePoint: gradePointFor(value), grade: gradeFor(value) };
+  }));
 
   function openStudent(student, term = '') {
     setViewing(null); setAddingSubject(false);
@@ -273,9 +277,9 @@ export default function IssueResults({ initialEdit = null }) {
         <div className="exam-totals" style={{ marginTop: '1rem' }}>
           <div><dt>Weighted marks</dt><dd>{total === null ? '—' : `${total.toFixed(2)} / ${subjects.length * 100}`}</dd></div>
           <div><dt>Percentage</dt><dd>{percentage === null ? '—' : `${percentage.toFixed(2)}%`}</dd></div>
-          <div><dt>CGPA</dt><dd>{percentage === null ? '—' : (percentage / 10).toFixed(2)}</dd></div>
+          <div><dt>SGPA</dt><dd>{sgpa === null ? '—' : sgpa.toFixed(2)}</dd></div>
           <div><dt>Grade</dt><dd>{percentage === null ? '—' : gradeFor(percentage)}</dd></div>
-          <div><dt>Conduct</dt><dd className={percentage !== null && percentage < 40 ? 'exam-conduct-fail' : percentage !== null && percentage >= 90 ? 'exam-conduct-distinction' : ''}>{percentage === null ? '—' : conductFor(percentage)}</dd></div>
+          <div><dt>Conduct</dt><dd className={percentage !== null && percentage < PASS_MARK ? 'exam-conduct-fail' : percentage !== null && percentage >= 90 ? 'exam-conduct-distinction' : ''}>{percentage === null ? '—' : conductFor(percentage)}</dd></div>
         </div>
         <button type="button" className="student-register__primary" disabled={busy || status === 'Published' || changed || !subjects.length || savedMarks.length !== subjects.length || !selected.registrationNumber} onClick={publish}>Publish Result</button>
         {changed && <p>Save all changed marks before publishing.</p>}

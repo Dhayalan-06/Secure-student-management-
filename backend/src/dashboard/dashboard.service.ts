@@ -3,10 +3,10 @@ import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { SCHEDULE_JOIN } from '../hallticket/hallticket.service';
 import { resolveDashboardScope } from '../common/utils/dept-scope';
+import { PASS_MARK } from '../results/grading';
 
 const TODAY = `(NOW() AT TIME ZONE 'Asia/Kolkata')::date`;
 const DUE_SOON_DAYS = 7;
-const PASS_MARK = 40;
 
 const num = (value: unknown) => Number(value ?? 0);
 
@@ -119,11 +119,14 @@ export class DashboardService {
        ) terms`,
       p,
     );
-    // A published student semester fails when any subject total (internal + semester) is below the pass mark.
+    // A published student semester fails when any subject is absent or its weighted total
+    // (internal scaled to 40 + exam scaled to 60) is below the R2021 pass mark of 50.
     const passFail = results && await this.optional(
       `SELECT COUNT(*) FILTER (WHERE NOT failed) AS passed, COUNT(*) FILTER (WHERE failed) AS failed
        FROM (SELECT sm.student_id, sub.semester,
-                    BOOL_OR(COALESCE(sm.internal_mark, 0) + COALESCE(sm.semester_mark, 0) < ${PASS_MARK}) AS failed
+                    BOOL_OR(COALESCE(sm.is_absent, FALSE)
+                      OR COALESCE(sm.internal_mark, 0) * 40.0 / NULLIF(sub.max_internal, 0)
+                       + COALESCE(sm.semester_mark, 0) * 60.0 / NULLIF(sub.max_semester, 0) < ${PASS_MARK}) AS failed
              FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
              JOIN students st ON st.id = sm.student_id
              WHERE sm.published AND ${scoped('st.department_id')}

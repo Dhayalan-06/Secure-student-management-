@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Min } from 'class-validator';
 
 export class SaveMarkDto {
   @Type(() => Number)
@@ -12,13 +12,20 @@ export class SaveMarkDto {
   @Min(1)
   subjectId: number;
 
+  /** Upper limit is the subject's max_internal (40 by default), checked in ResultsService. */
   @Type(() => Number)
   @IsInt()
   @Min(0)
   internalMark: number;
 
+  /** Upper limit is the subject's max_semester (80 by default), checked in ResultsService. */
   @Type(() => Number)
   @IsInt()
   @Min(0)
   semesterMark: number;
+
+  /** Absent for the end-semester exam: graded UA (re-appearance), kept out of the GPA. */
+  @IsOptional()
+  @IsBoolean()
+  isAbsent?: boolean;
 }

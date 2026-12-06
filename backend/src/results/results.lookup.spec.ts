@@ -53,7 +53,8 @@ describe('Registration number results lookup', () => {
       internalMark: 0, semesterMark: 40, maxInternal: 25, maxSemester: 75 }]);
     const report = await results.lookup({ id: 1, role: UserRole.STAFF, departmentId: 5 }, 'R-0008');
     expect(query).toHaveBeenCalledWith(expect.stringContaining('st.registration_number = $1'), ['R-0008']);
-    expect(report.marks[0]).toMatchObject({ internalMark: 0, grade: 'Fail', total: 30 });
+    // Exam 40 / 75 scales to 32 of the 60 exam marks: below the R2021 pass mark of 50.
+    expect(report.marks[0]).toMatchObject({ internalMark: 0, grade: 'U', gradePoint: 0, result: 'RA', total: 32 });
   });
 
   it('denies staff and department heads a student from another department', async () => {

@@ -231,7 +231,7 @@ test('lets an authorized editor enter a zero and save marks only for the verifie
   post.mockResolvedValueOnce({ data: { ...marks[0], subjectId: 1, semester: 1, internalMark: 0, semesterMark: 42, total: 42, maxInternal: 20, maxSemester: 80, grade: 'C' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Marks saved.'));
-  expect(post).toHaveBeenLastCalledWith('/results/marks', { studentId: 14, subjectId: 1, internalMark: 0, semesterMark: 42 });
+  expect(post).toHaveBeenLastCalledWith('/results/marks', { studentId: 14, subjectId: 1, internalMark: 0, semesterMark: 42, isAbsent: false });
   expect(screen.getByText('0 / 20')).toBeVisible();
 });
 

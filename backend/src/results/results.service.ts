@@ -7,6 +7,7 @@ import {
 import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scope';
+import { isTeaching, loadSubjectFor } from '../common/utils/subject-access';
 import { CreateSubjectDto } from './dto/create-subject.dto';
 import { SaveMarkDto } from './dto/save-mark.dto';
 import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
@@ -16,11 +17,18 @@ import {
   ConsolidatedMemo, MarksheetRow, OverallTotals, REQUIRED_CMM_SEMESTERS, RESULT_DISCLAIMER, RESULT_LEGEND, ResultSheets,
   SemesterSheet, SheetTotals,
 } from './results-sheet';
+import {
+  ABSENT_GRADE, bandFor, R2021_SCALE, cumulativeGpa, isFailGrade, PASS_MARK, semesterGpa, SubjectGradeRow,
+} from './grading';
+import { gradeFor } from './grading';
+
+export { gradeFor };
 
 const MARK_COLUMNS = `st.id AS "studentId", st.name AS "studentName",
   sub.id AS "subjectId", sub.name AS "subjectName", sub.code AS "subjectCode", sub.semester,
   sub.max_internal AS "maxInternal", sub.max_semester AS "maxSemester",
   sm.internal_mark AS "internalMark", sm.semester_mark AS "semesterMark",
+  sub.credits AS "credits", sm.is_absent AS "isAbsent",
   sm.published AS "published", sm.published_at AS "publishedAt"`;
 
 export function conductFor(percentage: number): string {
@@ -28,17 +36,28 @@ export function conductFor(percentage: number): string {
   if (percentage >= 80) return 'Excellent';
   if (percentage >= 70) return 'Great';
   if (percentage >= 60) return 'Good';
-  if (percentage >= 40) return 'Satisfactory';
+  if (percentage >= PASS_MARK) return 'Satisfactory';
   return 'FAIL';
 }
 
-export function gradeFor(percentage: number): string {
-  if (percentage >= 90) return 'O';
-  if (percentage >= 80) return 'A+';
-  if (percentage >= 70) return 'A';
-  if (percentage >= 60) return 'B+';
-  if (percentage >= 50) return 'B';
-  return percentage >= 40 ? 'C' : 'Fail';
+/**
+ * Weighted mark out of 100: internal carries 40 and the end-semester exam 60, scaled from
+ * each subject's own maximums (40 / 80 gives the familiar internal + external × 0.75).
+ */
+export function weightedTotal(internalMark: number, semesterMark: number, maxInternal = 40, maxSemester = 80): number {
+  const internal = Number(maxInternal) > 0 ? (Number(internalMark) * 40) / Number(maxInternal) : 0;
+  const external = Number(maxSemester) > 0 ? (Number(semesterMark) * 60) / Number(maxSemester) : 0;
+  return internal + external;
+}
+
+/** The rows the GPA helpers need, from graded marksheet rows (pending rows are not graded yet). */
+export function gradeRows(rows: MarksheetRow[]): SubjectGradeRow[] {
+  return rows.filter(row => row.total !== null && row.gradePoint !== null).map(row => ({
+    credit: row.credits,
+    gradePoint: Number(row.gradePoint),
+    isPassed: row.result === 'PASS',
+    isAbsent: row.grade === ABSENT_GRADE,
+  }));
 }
 
 export function weightedScore(row: any): number | null {
@@ -55,6 +74,7 @@ export function totalsFor(rows: MarksheetRow[]): SheetTotals {
   const percentage = graded.length ? hundredths / graded.length / 100 : null;
   const reappear = rows.filter(row => row.result === 'RA').length;
   const pending = rows.filter(row => row.result === 'PENDING').length;
+  const gpa = semesterGpa(gradeRows(rows));
   return {
     subjects: rows.length,
     passed: rows.filter(row => row.result === 'PASS').length,
@@ -65,6 +85,9 @@ export function totalsFor(rows: MarksheetRow[]): SheetTotals {
     percentage: percentage === null ? null : Math.floor(hundredths / graded.length + 1e-9) / 100,
     grade: percentage === null ? null : gradeFor(percentage),
     result: reappear ? 'RA' : pending ? 'PENDING' : 'PASS',
+    sgpa: gpa.sgpa,
+    credits: gpa.credits,
+    hasArrears: gpa.hasArrears,
   };
 }
 
@@ -90,12 +113,15 @@ function displayCode(row: any): string {
 
 function overallFor(semesters: SemesterSheet[]): OverallTotals {
   const overall = totalsFor(semesters.flatMap(sheet => sheet.rows));
-  return { ...overall, cgpa: overall.percentage === null ? null : Math.floor(overall.percentage * 10 + 1e-6) / 100 };
+  // CGPA = Σ(semester SGPA × semester credits) ÷ Σ semester credits, never an average of SGPAs.
+  return { ...overall, sgpa: null, cgpa: cumulativeGpa(semesters.map(sheet => gradeRows(sheet.rows))) };
 }
 
-function sheetRow(row: any): MarksheetRow {
+export function sheetRow(row: any): MarksheetRow {
   const total = weightedScore(row);
-  const grade = total === null ? null : gradeFor(total);
+  const absent = row.subjectId != null && row.isAbsent === true;
+  const band = total === null ? null : bandFor(total);
+  const grade = absent ? ABSENT_GRADE : band?.grade ?? null;
   const modern = row.subjectId != null;
   const score = row.score == null || String(row.score).trim() === '' ? null : Number(row.score);
   return {
@@ -109,7 +135,9 @@ function sheetRow(row: any): MarksheetRow {
     maxExternal: modern ? Number(row.maxSemester ?? 80) : 100,
     total: total === null ? null : Number(total.toFixed(2)),
     grade,
-    result: grade === null ? 'PENDING' : grade === 'Fail' ? 'RA' : 'PASS',
+    gradePoint: absent ? 0 : band?.gradePoint ?? null,
+    credits: Number(row.credits ?? 3),
+    result: grade === null ? 'PENDING' : isFailGrade(grade) ? 'RA' : 'PASS',
   };
 }
 
@@ -128,8 +156,10 @@ export class ResultsService {
     const importedRows = () => this.dataSource.query(
       `SELECT st.id AS "studentId", st.name AS "studentName", st.department_id AS "departmentId", true AS imported,
               sm.id AS "markId", sm.sem_no AS semester, sm.course_code AS "subjectCode",
-              sm.course_name AS "subjectName", sm.marks AS score, sm.imported_internal_mark AS "internalMark"
+              sm.course_name AS "subjectName", sm.marks AS score, sm.imported_internal_mark AS "internalMark",
+              COALESCE(cat.credits, 3) AS credits
        FROM students st LEFT JOIN student_marks sm ON sm.reg_no = st.registration_number
+       LEFT JOIN subjects cat ON cat.code = 'IMP-D' || st.department_id || '-S' || sm.sem_no || '-' || sm.course_code
        WHERE ${studentFilter} ORDER BY sm.sem_no, sm.course_code, sm.id`, params);
     const rows = await this.dataSource.query(
       `SELECT ${MARK_COLUMNS}, st.department_id AS "departmentId"
@@ -161,8 +191,8 @@ export class ResultsService {
       throw error;
     });
     const imported = historical.filter(row => row.markId != null && !releasedTerms.has(Number(row.semester)))
-      .map(({ markId, semester, subjectCode, subjectName, score, internalMark }) =>
-        ({ markId, semester, subjectCode, subjectName, score, internalMark, imported: true }));
+      .map(({ markId, semester, subjectCode, subjectName, score, internalMark, credits }) =>
+        ({ markId, semester, subjectCode, subjectName, score, internalMark, credits: Number(credits ?? 3), imported: true }));
     const marks = [...modern.map(row => this.withGrade(row)), ...imported];
     return { student, ...(imported.length && !modern.length ? { format: 'imported' } : {}), marks };
   }
@@ -191,6 +221,7 @@ export class ResultsService {
       };
     });
     const releasedSemesters = semesters.map(sheet => sheet.semester);
+    const graded = semesters.map(sheet => gradeRows(sheet.rows));
     const missingSemesters = REQUIRED_CMM_SEMESTERS.filter(n => !releasedSemesters.includes(n));
     return {
       student: {
@@ -201,6 +232,12 @@ export class ResultsService {
       },
       semesters,
       releasedSemesters,
+      // CGPA to date over every released semester (the CMM still needs all 8).
+      cumulative: {
+        cgpa: cumulativeGpa(graded),
+        credits: semesters.reduce((sum, sheet) => sum + sheet.totals.credits, 0),
+        hasArrears: semesters.some(sheet => sheet.totals.hasArrears),
+      },
       cmm: {
         available: missingSemesters.length === 0,
         requiredSemesters: REQUIRED_CMM_SEMESTERS,
@@ -267,10 +304,23 @@ export class ResultsService {
     if (departmentId) { params.push(departmentId); filters.push(`department_id = $${params.length}`); }
     return this.dataSource.query(
       `SELECT id, semester, name, code, department_id AS "departmentId",
-         max_internal AS "maxInternal", max_semester AS "maxSemester"
+         max_internal AS "maxInternal", max_semester AS "maxSemester", credits::float AS credits
        FROM subjects ${filters.length ? `WHERE ${filters.join(' AND ')}` : ''} ORDER BY semester, name`,
       params,
     );
+  }
+
+  /** Credits are editable by admin (any subject) and department heads (own department). */
+  async updateSubjectCredits(user: any, subjectId: number, credits: number) {
+    if (!isAdminOrHead(user)) throw new ForbiddenException('Insufficient role');
+    if (!Number.isFinite(credits) || credits <= 0 || credits > 20 || Math.round(credits * 2) !== credits * 2) {
+      throw new BadRequestException('Credits must be between 0.5 and 20, in steps of 0.5');
+    }
+    const subject = await loadSubjectFor(this.dataSource, user, subjectId);
+    const [row] = await this.dataSource.query(
+      'UPDATE subjects SET credits = $2 WHERE id = $1 RETURNING id, credits::float AS credits', [subject.id, credits],
+    );
+    return row;
   }
 
   async importedInternal(studentId: number, semester: number, user?: any) {
@@ -315,6 +365,16 @@ export class ResultsService {
       [dto.semester, name, dto.code.trim().toUpperCase(), dto.maxInternal, dto.maxSemester],
     );
     return subject;
+  }
+
+  /** The official chart stored in grade_scale (falls back to the built-in R2021 chart). */
+  async gradeScale() {
+    const rows = await this.dataSource.query(
+      `SELECT grade, min_percentage AS "minPercentage", grade_point AS "gradePoint", is_pass AS "isPass", description
+       FROM grade_scale ORDER BY min_percentage DESC`,
+    ).catch((error: any) => { if (error.code === '42P01') return []; throw error; });
+    return rows.length ? rows.map((row: any) => ({ ...row, minPercentage: Number(row.minPercentage), gradePoint: Number(row.gradePoint) }))
+      : R2021_SCALE;
   }
 
   async departments(user?: any) {
@@ -422,8 +482,31 @@ export class ResultsService {
     return [...byTerm.values()];
   }
 
+  /** Marks entry sheet for one subject: the class roster (subject department + semester) with any saved marks. */
+  async subjectMarksheet(user: any, subjectId: number) {
+    const subject = await loadSubjectFor(this.dataSource, user, subjectId);
+    const rows = await this.dataSource.query(
+      `SELECT st.id AS "studentId", st.name AS "studentName", st.registration_number AS "registrationNumber",
+              sm.internal_mark AS "internalMark", sm.semester_mark AS "semesterMark", sm.is_absent AS "isAbsent",
+              sm.published, sm.updated_at AS "updatedAt"
+       FROM students st
+       LEFT JOIN semester_marks sm ON sm.student_id = st.id AND sm.subject_id = $1
+       WHERE st.department_id = $2 AND (st.current_semester = $3 OR sm.id IS NOT NULL)
+       ORDER BY st.registration_number NULLS LAST, st.name`,
+      [subject.id, subject.departmentId, subject.semester],
+    );
+    return {
+      subject,
+      students: rows.map((row: any) => row.internalMark == null ? { ...row, mark: null } : {
+        ...row, mark: this.withGrade({ ...row, maxInternal: subject.maxInternal, maxSemester: subject.maxSemester, credits: subject.credits }),
+      }),
+    };
+  }
+
   async saveMark(user: any, dto: SaveMarkDto) {
-    if (!isAdminOrHead(user)) throw new ForbiddenException('Insufficient role to enter marks');
+    const teaching = isTeaching(user);
+    if (!isAdminOrHead(user) && !teaching) throw new ForbiddenException('Insufficient role to enter marks');
+    if (teaching) await loadSubjectFor(this.dataSource, user, dto.subjectId);
     const [subject] = await this.dataSource.query(
       'SELECT id, semester, department_id AS "departmentId", max_internal AS "maxInternal", max_semester AS "maxSemester" FROM subjects WHERE id = $1',
       [dto.subjectId],
@@ -441,21 +524,35 @@ export class ResultsService {
     if (subject.departmentId != null && Number(subject.departmentId) !== Number(student.departmentId)) {
       throw new BadRequestException('Subject does not belong to this studentâ€™s department');
     }
-    if (dto.internalMark > 40) throw new BadRequestException('Internal mark cannot exceed 40');
-    if (dto.semesterMark > 80) throw new BadRequestException('External mark cannot exceed 80');
+    if (teaching) assertDeptAccess(user, student.departmentId);
+    const maxInternal = Number(subject.maxInternal ?? 40);
+    const maxSemester = Number(subject.maxSemester ?? 80);
+    if (dto.internalMark > maxInternal) throw new BadRequestException(`Internal mark cannot exceed ${maxInternal}`);
+    if (dto.semesterMark > maxSemester) throw new BadRequestException(`External mark cannot exceed ${maxSemester}`);
+    if (teaching) {
+      // Staff enter marks; once a semester is published only the department head or admin may change it.
+      const [published] = await this.dataSource.query(
+        `SELECT 1 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+         WHERE sm.student_id = $1 AND sub.semester = $2 AND sm.published = TRUE LIMIT 1`,
+        [dto.studentId, subject.semester],
+      );
+      if (published) throw new ForbiddenException('These results are published. Ask the department head to correct them.');
+    }
     await this.dataSource.query(
       `UPDATE semester_marks sm SET published = FALSE, published_at = NULL
        FROM subjects sub WHERE sm.subject_id = sub.id AND sm.student_id = $1 AND sub.semester = $2`,
       [dto.studentId, subject.semester],
     );
     await this.dataSource.query(
-      `INSERT INTO semester_marks (student_id, subject_id, internal_mark, semester_mark)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO semester_marks (student_id, subject_id, internal_mark, semester_mark, is_absent, entered_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (student_id, subject_id) DO UPDATE SET
          internal_mark = EXCLUDED.internal_mark,
          semester_mark = EXCLUDED.semester_mark,
+         is_absent = EXCLUDED.is_absent,
+         entered_by = EXCLUDED.entered_by,
          updated_at = NOW()`,
-      [dto.studentId, dto.subjectId, dto.internalMark, dto.semesterMark],
+      [dto.studentId, dto.subjectId, dto.internalMark, dto.semesterMark, dto.isAbsent === true, user?.id ?? null],
     );
     const [row] = await this.dataSource.query(
       `SELECT ${MARK_COLUMNS}
@@ -484,21 +581,61 @@ export class ResultsService {
        RETURNING sm.id`, [studentId, semester],
     );
     if (!rows.length) throw new BadRequestException('Enter marks before publishing this semester');
-    await this.dataSource.query(
-      `UPDATE students SET cgpa = (
-         SELECT ROUND(AVG(sm.internal_mark::numeric + sm.semester_mark::numeric * 0.75) / 10, 2)
-         FROM semester_marks sm WHERE sm.student_id = $1 AND sm.published = TRUE
-       ) WHERE id = $1`, [studentId],
-    );
-    return { studentId, semester, published: true, count: rows.length };
+    const cgpa = await this.recomputeCgpa(studentId);
+    return { studentId, semester, published: true, count: rows.length, cgpa };
+  }
+
+  /**
+   * Stores the credit-weighted CGPA on the student profile: every released semester counts
+   * (a published semester replaces its imported sheet), and arrears stay out until cleared.
+   */
+  async recomputeCgpa(studentId: number): Promise<number | null> {
+    const modern = (await this.dataSource.query(
+      `SELECT sub.id AS "subjectId", sub.semester, sub.credits, sub.max_internal AS "maxInternal", sub.max_semester AS "maxSemester",
+              sm.internal_mark AS "internalMark", sm.semester_mark AS "semesterMark", sm.is_absent AS "isAbsent"
+       FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+       WHERE sm.student_id = $1 AND sm.published = TRUE`, [studentId],
+    )) ?? [];
+    const legacy = (await this.dataSource.query(
+      `SELECT m.sem_no AS semester, m.marks AS score, m.imported_internal_mark AS "internalMark", COALESCE(cat.credits, 3) AS credits
+       FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
+       LEFT JOIN subjects cat ON cat.code = 'IMP-D' || st.department_id || '-S' || m.sem_no || '-' || m.course_code
+       WHERE st.id = $1`, [studentId],
+    ).catch((error: any) => { if (['42P01', '42703'].includes(error.code)) return []; throw error; })) ?? [];
+    const released = new Set(modern.map((row: any) => Number(row.semester)));
+    const bySemester = new Map<number, MarksheetRow[]>();
+    const add = (semester: number, row: MarksheetRow) => bySemester.set(semester, [...(bySemester.get(semester) ?? []), row]);
+    for (const row of modern) {
+      add(Number(row.semester), sheetRow({ ...row, total: weightedTotal(row.internalMark, row.semesterMark, row.maxInternal, row.maxSemester) }));
+    }
+    for (const row of legacy) if (!released.has(Number(row.semester))) add(Number(row.semester), sheetRow({ ...row, subjectId: null }));
+    const cgpa = cumulativeGpa([...bySemester.values()].map(gradeRows));
+    await this.dataSource.query('UPDATE students SET cgpa = $2 WHERE id = $1', [studentId, cgpa]);
+    return cgpa;
+  }
+
+  /** One-off maintenance: recompute every stored CGPA with the credit-weighted formula. */
+  async recomputeAllCgpa() {
+    const students = await this.dataSource.query('SELECT id FROM students ORDER BY id');
+    let updated = 0;
+    for (const { id } of students) { await this.recomputeCgpa(Number(id)); updated += 1; }
+    return { updated };
   }
 
   private withGrade(row: any) {
     const internalMark = Number(row.internalMark);
     const semesterMark = Number(row.semesterMark);
-    const total = internalMark + semesterMark * 0.75;
+    const total = weightedTotal(internalMark, semesterMark, row.maxInternal ?? 40, row.maxSemester ?? 80);
     const percentage = total;
-    const grade = gradeFor(percentage);
-    return { ...row, internalMark, semesterMark, total: Number(total.toFixed(2)), percentage: Number(percentage.toFixed(2)), cgpa: Number((percentage / 10).toFixed(2)), grade, conduct: conductFor(percentage) };
+    const isAbsent = row.isAbsent === true;
+    const band = bandFor(percentage);
+    const grade = isAbsent ? ABSENT_GRADE : band.grade;
+    return {
+      ...row, internalMark, semesterMark, isAbsent, credits: Number(row.credits ?? 3),
+      total: Number(total.toFixed(2)), percentage: Number(percentage.toFixed(2)),
+      grade, gradePoint: isAbsent ? 0 : band.gradePoint,
+      result: isFailGrade(grade) ? 'RA' : 'PASS',
+      conduct: isAbsent ? 'FAIL' : conductFor(percentage),
+    };
   }
 }

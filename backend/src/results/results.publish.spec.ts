@@ -18,7 +18,8 @@ describe('Result publication', () => {
     const student = await service.lookup({ id: 7, role: UserRole.STUDENT }, 'A-1');
     const admin = await service.lookup({ id: 1, role: UserRole.ADMIN }, 'A-1');
     expect(student.marks).toEqual([]);
-    expect(admin.marks).toMatchObject([{ total: 72.5, conduct: 'Great' }]);
+    // 20 / 20 internal → 40, 70 / 80 exam → 52.5: 92.5 is grade O.
+    expect(admin.marks).toMatchObject([{ total: 92.5, grade: 'O', gradePoint: 10, conduct: 'Passed With Distinction' }]);
     expect(query.mock.calls[0][1]).toEqual(['A-1', 7]);
   });
 
@@ -51,10 +52,24 @@ describe('Result publication', () => {
     expect(query.mock.calls.map(call => call[1])).toEqual([[null, [3]], [null, [3]]]);
   });
 
-  it('restricts mark changes and publication endpoints to admin', async () => {
-    await expect(service.saveMark({ role: UserRole.STAFF }, {} as any)).rejects.toThrow(ForbiddenException);
+  it('lets staff enter marks only for assigned subjects and keeps publishing with admin and heads', async () => {
+    await expect(service.saveMark({ role: UserRole.STUDENT }, {} as any)).rejects.toThrow('Insufficient role');
+    // Staff of department 2 with no faculty_assignments row for subject 1.
+    query.mockResolvedValueOnce([{ id: 1, semester: 1, departmentId: 2, maxInternal: 40, maxSemester: 80 }])
+      .mockResolvedValueOnce([]);
+    await expect(service.saveMark({ id: 9, role: UserRole.STAFF, departmentId: 2 }, {
+      studentId: 3, subjectId: 1, internalMark: 30, semesterMark: 60,
+    })).rejects.toThrow('not assigned');
+    expect(query.mock.calls[1][1]).toEqual([9, 1]);
+    // A staff member from another department is refused before the assignment is even checked.
+    query.mockReset();
+    query.mockResolvedValueOnce([{ id: 1, semester: 1, departmentId: 2, maxInternal: 40, maxSemester: 80 }]);
+    await expect(service.saveMark({ id: 9, role: UserRole.STAFF, departmentId: 4 }, {
+      studentId: 3, subjectId: 1, internalMark: 30, semesterMark: 60,
+    })).rejects.toThrow(ForbiddenException);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.publish)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
-    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.saveMark)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
+    expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.saveMark))
+      .toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY]);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.createSubject)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.configureCourse)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
     expect(Reflect.getMetadata(ROLES_KEY, ResultsController.prototype.addDepartmentSubject)).toEqual([UserRole.ADMIN, UserRole.DEPARTMENT_HEAD]);
@@ -74,9 +89,27 @@ describe('Result publication', () => {
   });
 
   it('publishes the selected student and semester', async () => {
+    query.mockResolvedValue([]);
     query.mockResolvedValueOnce([{ id: 3 }]).mockResolvedValueOnce([{ id: 6 }]);
     await expect(service.publish(3, 2)).resolves.toMatchObject({ studentId: 3, semester: 2, published: true });
     expect(query.mock.calls[1][1]).toEqual([3, 2]);
+  });
+
+  it('stores a credit-weighted CGPA, keeps arrears out and lets a published semester replace its imported sheet', async () => {
+    query.mockResolvedValueOnce([
+      // Semester 2, published: 4 credits at O (10) and a 3-credit arrear (U) that is excluded.
+      { subjectId: 1, semester: 2, credits: 4, maxInternal: 40, maxSemester: 80, internalMark: 40, semesterMark: 80, isAbsent: false },
+      { subjectId: 2, semester: 2, credits: 3, maxInternal: 40, maxSemester: 80, internalMark: 10, semesterMark: 20, isAbsent: false },
+    ]).mockResolvedValueOnce([
+      // Imported semester 1: 72 (A, 8) for 3 credits and 85 (A+, 9) for 2 credits.
+      { semester: 1, score: 70, internalMark: 30, credits: 3 },
+      { semester: 1, score: 85, internalMark: null, credits: 2 },
+      // Imported semester 2 is replaced by the published semester above.
+      { semester: 2, score: 10, internalMark: null, credits: 10 },
+    ]).mockResolvedValueOnce([]);
+    // (4×10 + 3×8 + 2×9) ÷ (4 + 3 + 2) = 82 ÷ 9 = 9.11
+    await expect(service.recomputeCgpa(3)).resolves.toBe(9.11);
+    expect(query.mock.calls[2]).toEqual(['UPDATE students SET cgpa = $2 WHERE id = $1', [3, 9.11]]);
   });
 
   it('returns a corrected semester to draft before saving its mark', async () => {
@@ -97,8 +130,8 @@ describe('Result publication', () => {
     query.mockResolvedValue([{ studentId: 3, studentName: 'A', subjectId: 1, semester: 1,
       internalMark: 40, semesterMark: 80, maxInternal: 40, maxSemester: 80, published: true }]);
     const report = await service.lookup({ id: 1, role: UserRole.ADMIN }, 'A-1');
-    expect(report.marks[0]).toMatchObject({ total: 100, percentage: 100, cgpa: 10,
-      grade: 'O', conduct: 'Passed With Distinction' });
+    expect(report.marks[0]).toMatchObject({ total: 100, percentage: 100, gradePoint: 10,
+      grade: 'O', result: 'PASS', conduct: 'Passed With Distinction' });
   });
 
   it('rejects internal marks above 40 before changing stored marks', async () => {
@@ -119,8 +152,23 @@ describe('Result publication', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects marks above the subject maximum, whatever it is', async () => {
+    query.mockResolvedValueOnce([{ id: 1, semester: 1, departmentId: 2, maxInternal: 25, maxSemester: 75 }])
+      .mockResolvedValueOnce([{ id: 3, departmentId: 2 }]);
+    await expect(service.saveMark({ role: UserRole.ADMIN }, {
+      studentId: 3, subjectId: 1, internalMark: 25, semesterMark: 76,
+    })).rejects.toThrow('External mark cannot exceed 75');
+  });
+
+  it('grades an absent student UA with no grade points', async () => {
+    query.mockResolvedValue([{ studentId: 3, studentName: 'A', subjectId: 1, semester: 1, credits: 3,
+      internalMark: 35, semesterMark: 0, maxInternal: 40, maxSemester: 80, isAbsent: true, published: true }]);
+    const report = await service.lookup({ id: 1, role: UserRole.ADMIN }, 'A-1');
+    expect(report.marks[0]).toMatchObject({ grade: 'UA', gradePoint: 0, result: 'RA', conduct: 'FAIL' });
+  });
+
   it.each([[90, 'Passed With Distinction'], [80, 'Excellent'], [70, 'Great'],
-    [60, 'Good'], [40, 'Satisfactory'], [39.99, 'FAIL']])
+    [60, 'Good'], [50, 'Satisfactory'], [49.99, 'FAIL']])
   ('uses the exact conduct boundary %s', (percentage, expected) => {
     expect(conductFor(percentage)).toBe(expected);
   });
