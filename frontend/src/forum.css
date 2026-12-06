@@ -676,3 +676,31 @@
 .ht-student-table tbody tr.ht-row-selected { background: color-mix(in srgb, var(--accent-tint) 70%, transparent); }
 .ht-student-table td { padding: 8px 10px; vertical-align: middle; }
 .ht-student-table td input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
+
+/* Issue button: same family as the Department / Semester dropdowns, readable in both themes */
+:root .forum-form button.ht-issue-btn[type="submit"], :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"] {
+  min-height: 44px;
+  padding-inline: 1.3rem;
+  border: 1.5px solid var(--control);
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: none;
+  filter: none;
+}
+:root .forum-form button.ht-issue-btn[type="submit"], :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"] .cta-btn__arrow { color: var(--accent); }
+:root .forum-form button.ht-issue-btn[type="submit"]:hover:enabled, :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"]:hover:enabled {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--link);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring) 12%, transparent);
+  filter: none;
+}
+:root .forum-form button.ht-issue-btn[type="submit"]:disabled, :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"]:disabled {
+  opacity: 1;
+  border-color: var(--divider);
+  background: var(--raised);
+  color: var(--muted);
+  box-shadow: none;
+}
+:root .forum-form button.ht-issue-btn[type="submit"]:disabled, :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"]:disabled .cta-btn__arrow { color: var(--muted); }
+:root .forum-form button.ht-issue-btn[type="submit"]::before, :root[data-theme="dark"] .forum-form button.ht-issue-btn[type="submit"]::before { display: none; }

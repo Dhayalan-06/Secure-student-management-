@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DataSource } from 'typeorm';
 import { removeStoredFile, saveUpload } from '../common/storage/file-storage';
 import { UserRole } from '../users/user.entity';
-import { assertDeptAccess } from '../common/utils/dept-scope';
+import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scope';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 
@@ -12,8 +12,8 @@ const MATERIAL_TYPES = ['note', 'pyq', 'model'];
 export class MaterialsService {
   constructor(private readonly dataSource: DataSource) {}
 
-  departments() {
-    return this.dataSource.query('SELECT id, name FROM departments ORDER BY name');
+  departments(user?: any) {
+    return this.dataSource.query(...departmentListQuery(user));
   }
 
   private async studentProfile(userId: number) {
@@ -39,7 +39,7 @@ export class MaterialsService {
       if (semester !== undefined && semester > student.currentSemester) {
         throw new ForbiddenException('That semester is not available to you yet');
       }
-    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY || user.role === UserRole.STAFF) {
       // scope to their own department; ignore browser-supplied departmentId for security
       if (!user.departmentId) throw new ForbiddenException('No department assignment found');
       effectiveDepartmentId = user.departmentId;
@@ -77,7 +77,7 @@ export class MaterialsService {
       if (Number(subject.semester) > Number(student.currentSemester)) {
         throw new ForbiddenException('That semester is not available to you yet');
       }
-    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY || user.role === UserRole.STAFF) {
       if (subject.departmentId != null) {
         assertDeptAccess(user, subject.departmentId);
       }
@@ -195,7 +195,7 @@ export class MaterialsService {
       if (Number(row.semester) > Number(student.currentSemester)) {
         throw new ForbiddenException('That semester is not available to you yet');
       }
-    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY) {
+    } else if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.FACULTY || user.role === UserRole.STAFF) {
       if (row.departmentId != null) {
         assertDeptAccess(user, row.departmentId);
       }

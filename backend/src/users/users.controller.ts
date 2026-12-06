@@ -20,8 +20,8 @@ export class UsersController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  create(@Body() body: { email: string; role: string; departmentId?: number }) {
-    return this.admin.createAccount(body);
+  create(@Req() req: any, @Body() body: { email: string; role: string; departmentId?: number }) {
+    return this.admin.createAccount(req.user.id, body);
   }
 
   @Patch(':id')
@@ -38,8 +38,8 @@ export class UsersController {
   @Post(':id/reset-password')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  resetPassword(@Param('id', ParseIntPipe) id: number) {
-    return this.admin.issueResetToken(id);
+  resetPassword(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.admin.issueResetToken(id, req.user.id);
   }
 
   /** Public: use a one-time reset token to set a new password */

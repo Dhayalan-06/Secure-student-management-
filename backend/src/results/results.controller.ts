@@ -88,7 +88,7 @@ export class ResultsController {
 
   @Get('departments')
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
-  departments() { return this.results.departments(); }
+  departments(@Req() req: any) { return this.results.departments(req.user); }
 
   @Post('courses')
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)

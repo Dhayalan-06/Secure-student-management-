@@ -42,6 +42,10 @@ export class AuthService implements OnModuleInit {
     }
 
     const existingAdmin = await this.users.findByEmail(email);
+    if (existingAdmin && existingAdmin.role !== UserRole.ADMIN) {
+      // Never silently promote a department head, faculty, staff or student account.
+      throw new Error('ADMIN_EMAIL belongs to a non-admin account; choose a different ADMIN_EMAIL');
+    }
     const passwordHash = await bcrypt.hash(password, 12);
 
     if (existingAdmin) {
@@ -134,11 +138,7 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Account is disabled');
     }
 
-    const [deptRow] = await this.dataSource.query(
-      'SELECT department_id AS "departmentId" FROM user_department_assignments WHERE user_id = $1 LIMIT 1',
-      [user.id],
-    );
-    const departmentId = deptRow?.departmentId ?? null;
+    const departmentId = await this.departmentOf(user.id);
 
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
@@ -204,11 +204,17 @@ export class AuthService implements OnModuleInit {
         role: UserRole.STUDENT,
       });
     }
+    // Google only signs in an existing, active account; it never creates or re-enables staff accounts.
+    if (user.isActive === false) {
+      throw new UnauthorizedException('Account is disabled');
+    }
 
+    const departmentId = await this.departmentOf(user.id);
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       email: user.email,
       role: user.role,
+      departmentId,
     });
 
     return {
@@ -217,8 +223,17 @@ export class AuthService implements OnModuleInit {
         id: user.id,
         email: user.email,
         role: user.role,
+        departmentId,
       },
     };
+  }
+
+  private async departmentOf(userId: number): Promise<number | null> {
+    const [row] = await this.dataSource.query(
+      'SELECT department_id AS "departmentId" FROM user_department_assignments WHERE user_id = $1 LIMIT 1',
+      [userId],
+    );
+    return row?.departmentId ?? null;
   }
 
   private async findOrCreateDepartment(manager: EntityManager, rawName: string) {

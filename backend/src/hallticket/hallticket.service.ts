@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DataSource } from 'typeorm';
 import { extname } from 'path';
 import { UserRole } from '../users/user.entity';
-import { assertDeptAccess } from '../common/utils/dept-scope';
+import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scope';
 import { readStoredFile, removeStoredFile, saveFile, saveUpload } from '../common/storage/file-storage';
 import { renderHallTicketPdf } from './hallticket-pdf';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
@@ -20,8 +20,8 @@ export const SCHEDULE_JOIN = `
 export class HallticketService {
   constructor(private readonly dataSource: DataSource) {}
 
-  departments() {
-    return this.dataSource.query('SELECT id, name FROM departments ORDER BY name');
+  departments(user?: any) {
+    return this.dataSource.query(...departmentListQuery(user));
   }
 
   async listSessions(user?: any) {

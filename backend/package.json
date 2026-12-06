@@ -10,6 +10,8 @@
     "db:student-timetables": "node scripts/apply-student-timetables.cjs",
     "db:class-timetable-overrides": "node scripts/apply-class-timetable-overrides.cjs",
     "db:rbac": "node scripts/apply-rbac.cjs",
+    "verify:department-heads": "node scripts/verify-department-heads.cjs",
+    "db:department-heads": "node scripts/apply-department-heads.cjs",
     "test": "jest"
   },
   "dependencies": {

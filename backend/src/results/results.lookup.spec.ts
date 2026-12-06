@@ -49,11 +49,19 @@ describe('Registration number results lookup', () => {
   });
 
   it('grades a zero score and allows an editor to find a specific record', async () => {
-    query.mockResolvedValue([{ studentId: 8, studentName: 'Example Student', subjectId: 7,
+    query.mockResolvedValue([{ studentId: 8, studentName: 'Example Student', subjectId: 7, departmentId: 5,
       internalMark: 0, semesterMark: 40, maxInternal: 25, maxSemester: 75 }]);
-    const report = await results.lookup({ id: 1, role: UserRole.STAFF }, 'R-0008');
+    const report = await results.lookup({ id: 1, role: UserRole.STAFF, departmentId: 5 }, 'R-0008');
     expect(query).toHaveBeenCalledWith(expect.stringContaining('st.registration_number = $1'), ['R-0008']);
     expect(report.marks[0]).toMatchObject({ internalMark: 0, grade: 'Fail', total: 30 });
+  });
+
+  it('denies staff and department heads a student from another department', async () => {
+    query.mockResolvedValue([{ studentId: 8, studentName: 'Example Student', subjectId: 7, departmentId: 2,
+      internalMark: 0, semesterMark: 40, maxInternal: 25, maxSemester: 75 }]);
+    await expect(results.lookup({ id: 1, role: UserRole.STAFF, departmentId: 1 }, 'R-0008')).rejects.toThrow('different department');
+    await expect(results.lookup({ id: 2, role: UserRole.DEPARTMENT_HEAD, departmentId: 1 }, 'R-0008')).rejects.toThrow('different department');
+    await expect(results.lookup({ id: 3, role: UserRole.ADMIN }, 'R-0008')).resolves.toBeDefined();
   });
 
   it('rejects attempts by staff to assign or clear a registration number before writing', async () => {

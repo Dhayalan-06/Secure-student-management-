@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
-import { assertDeptAccess } from '../common/utils/dept-scope';
+import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scope';
 import { CreateSubjectDto } from './dto/create-subject.dto';
 import { SaveMarkDto } from './dto/save-mark.dto';
 import { UpdateImportedMarkDto } from './dto/update-imported-mark.dto';
@@ -146,7 +146,7 @@ export class ResultsService {
     if (!rows.length) throw new NotFoundException('No matching student record was found.');
 
     // Dept head: scope check â€” the looked-up student must be in their department
-    if (user?.role === UserRole.DEPARTMENT_HEAD) {
+    if (user?.role === UserRole.DEPARTMENT_HEAD || user?.role === UserRole.STAFF) {
       assertDeptAccess(user, rows[0].departmentId);
     }
 
@@ -317,8 +317,8 @@ export class ResultsService {
     return subject;
   }
 
-  async departments() {
-    return this.dataSource.query('SELECT id, name FROM departments ORDER BY name');
+  async departments(user?: any) {
+    return this.dataSource.query(...departmentListQuery(user));
   }
 
   async configureCourse(dto: ConfigureCourseDto, user?: any) {

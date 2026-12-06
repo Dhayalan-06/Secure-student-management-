@@ -35,6 +35,8 @@ function attentionItems(summary, admin) {
 
 export default function WorkspaceHome({ user }) {
   const admin = user.role === 'ADMIN';
+  const head = user.role === 'DEPARTMENT_HEAD';
+  const finance = admin || head;
   const [state, setState] = useState({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const now = new Date();
@@ -54,7 +56,7 @@ export default function WorkspaceHome({ user }) {
 
   const summary = state.data;
   const loading = state.status === 'loading';
-  const items = summary ? attentionItems(summary, admin) : [];
+  const items = summary ? attentionItems(summary, finance) : [];
 
   return (
     <section className="dash" aria-labelledby="home-heading" aria-busy={state.status === 'loading'}>
@@ -78,10 +80,13 @@ export default function WorkspaceHome({ user }) {
       )}
 
       <div className="dash-metrics" role="group" aria-label="Registry metrics">
-        <Metric label="Registered students" value={summary?.students.total.toLocaleString('en-IN')} detail={summary && `${plural(summary.students.departments, 'department')} · ${(summary.students.total - summary.students.noAccount).toLocaleString('en-IN')} signed up`} to="/students" loading={loading} />
-        {admin ? <>
+        <Metric label="Registered students" value={summary?.students.total.toLocaleString('en-IN')} detail={summary && `${summary.scope?.departmentName ?? plural(summary.students.departments, 'department')} · ${summary.students.activeAccounts ?? 0} active, ${summary.students.inactiveAccounts ?? 0} inactive · ${(summary.students.total - summary.students.noAccount).toLocaleString('en-IN')} signed up`} to="/students" loading={loading} />
+        {finance ? <>
           <Metric label="Pending fees" value={summary && inr.format(summary.fees.pendingAmount)} detail={summary && `${plural(summary.fees.pending, 'entry', 'entries')} unpaid`} tone={summary?.fees.overdue ? 'danger' : undefined} to="/fees" loading={loading} />
           <Metric label="Collected" value={summary && inr.format(summary.fees.paidAmount)} detail={summary && `${plural(summary.fees.paid, 'payment')} recorded`} to="/fees" loading={loading} />
+          {head && summary?.results && <Metric label="Pass / fail" value={`${summary.results.passed} / ${summary.results.failed}`} detail="Published student semesters" tone={summary.results.failed ? 'warn' : undefined} to="/results" loading={loading} />}
+          {head && summary?.faculty && <Metric label="Faculty today" value={`${summary.faculty.attendanceToday.present}/${summary.faculty.total}`} detail={`${summary.faculty.attendanceToday.unmarked} unmarked · ${summary.faculty.substitutions?.pending ?? 0} substitutions pending`} loading={loading} />}
+          {head && summary?.timetable && <Metric label="Timetables" value={summary.timetable.configured.toLocaleString('en-IN')} detail={`${summary.timetable.upcomingOverrides} upcoming day overrides`} to="/timetable" loading={loading} />}
           <Metric label="Results to publish" value={summary && (summary.results ? summary.results.draft.toLocaleString('en-IN') : '—')} detail={summary && (summary.results ? `${summary.results.released.toLocaleString('en-IN')} student semesters released` : 'Results tables not set up')} tone={summary?.results?.draft ? 'warn' : undefined} to="/issue-results" loading={loading} />
         </> : <>
           <Metric label="Missing reg. no." value={summary?.students.missingRegistration.toLocaleString('en-IN')} detail="Assigned by an administrator" to="/students" loading={loading} />

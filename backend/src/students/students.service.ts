@@ -48,7 +48,8 @@ export class StudentsService {
       qb.andWhere('user.id = :userId', { userId: user.id });
     } else if (
       user.role === UserRole.DEPARTMENT_HEAD ||
-      user.role === UserRole.STAFF
+      user.role === UserRole.STAFF ||
+      user.role === UserRole.FACULTY
     ) {
       if (!user.departmentId) throw new ForbiddenException('No department assignment found for this account');
       qb.andWhere('department.id = :deptId', { deptId: user.departmentId });
@@ -87,7 +88,7 @@ export class StudentsService {
     if (user.role === UserRole.STUDENT && student.user?.id !== user.id) {
       throw new ForbiddenException('You can only view your own profile');
     }
-    if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.STAFF) {
+    if (user.role === UserRole.DEPARTMENT_HEAD || user.role === UserRole.STAFF || user.role === UserRole.FACULTY) {
       assertDeptAccess(user, student.department?.id);
     }
     return this.publicStudent(student);

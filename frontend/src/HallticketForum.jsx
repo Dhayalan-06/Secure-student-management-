@@ -303,7 +303,7 @@ function BatchIssuePanel({ setError, setMessage }) {
             </div>
           )}
 
-          <CtaButton type="submit" disabled={busy || !deptId || !semester || !selectedIds.size}>
+          <CtaButton type="submit" className="ht-issue-btn" disabled={busy || !deptId || !semester || !selectedIds.size}>
             {busy ? 'Issuing…' : `Issue ${selectedIds.size > 0 ? selectedIds.size + ' ' : ''}Hallticket${selectedIds.size !== 1 ? 's' : ''}`}
           </CtaButton>
         </form>

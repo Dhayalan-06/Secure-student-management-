@@ -28,8 +28,8 @@ export class HallticketController {
 
   @Get('departments')
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
-  departments() {
-    return this.hallticket.departments();
+  departments(@Req() req: any) {
+    return this.hallticket.departments(req.user);
   }
 
   @Get('students')

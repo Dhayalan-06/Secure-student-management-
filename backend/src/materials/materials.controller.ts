@@ -29,8 +29,8 @@ export class MaterialsController {
 
   @Get('departments')
   @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF)
-  departments() {
-    return this.materials.departments();
+  departments(@Req() req: any) {
+    return this.materials.departments(req.user);
   }
 
   @Get('subjects')
