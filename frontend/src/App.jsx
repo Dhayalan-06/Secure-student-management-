@@ -14,6 +14,7 @@ import Timetable from './Timetable';
 import ManageStaff from './ManageStaff';
 import Attendance from './Attendance';
 import PromoteSemester from './PromoteSemester';
+import MarksEntry from './MarksEntry';
 import SetPassword from './SetPassword';
 import './registry.css';
 import './results.css';
@@ -101,6 +102,10 @@ const workspacePages = [
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
       </svg>
     ),
+  },
+  {
+    id: 'marks-entry', path: '/marks-entry', label: 'Marks entry',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>,
   },
   {
     id: 'fees',
@@ -199,6 +204,7 @@ export default function App() {
     (page.id !== 'fees' || canViewFees) &&
     (page.id !== 'issue-results' || isAdmin || isHead) &&
     (page.id !== 'manage-staff' || isAdmin || isHead) &&
+    (page.id !== 'marks-entry' || !isStudent) &&
     (page.id !== 'hallticket-forum' || isAdmin || isStudent)
   ).filter((page) => !(isStudent && page.id === 'home'));
   const allowedLeafPages = flattenPages(allowedPages);
@@ -981,6 +987,7 @@ export default function App() {
           <Timetable isAdmin={canManageTimetable} isStudent={isStudent} />
         )}
         {workspacePage.id === 'attendance' && <Attendance role={role} />}
+        {workspacePage.id === 'marks-entry' && !isStudent && <MarksEntry role={role} />}
         {workspacePage.id === 'issue-results' && (isAdmin || isHead) && <><IssueResults initialEdit={state} /><PromoteSemester isAdmin={isAdmin} /></>}
         {workspacePage.id === 'manage-staff' && (isAdmin || isHead) && <ManageStaff isAdmin={isAdmin} />}
         {workspacePage.id === 'hallticket-forum' && (

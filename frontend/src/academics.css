@@ -124,3 +124,13 @@
   color: var(--foreground);
   resize: vertical;
 }
+.ac-table input[type='number'], .ac-actions input {
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+}
+.ac-table input:disabled { opacity: 0.6; }
+.ac-table input[type='checkbox'] { width: 1.05rem; height: 1.05rem; accent-color: var(--primary); }

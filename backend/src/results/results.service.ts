@@ -523,7 +523,7 @@ export class ResultsService {
     }
 
     if (subject.departmentId != null && Number(subject.departmentId) !== Number(student.departmentId)) {
-      throw new BadRequestException('Subject does not belong to this studentâ€™s department');
+      throw new BadRequestException("Subject does not belong to this student's department");
     }
     if (teaching) assertDeptAccess(user, student.departmentId);
     const maxInternal = Number(subject.maxInternal ?? 40);
