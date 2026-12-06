@@ -156,11 +156,13 @@ export default function ManageStaff({ isAdmin }) {
                 <td>{row.departmentName ?? '—'}</td>
                 <td><span className={'ac-badge ' + (row.isActive ? (row.setupPending ? 'warn' : 'ok') : 'bad')}>
                   {row.isActive ? (row.setupPending ? 'Setup pending' : 'Active') : 'Deactivated'}</span></td>
-                <td className="ac-actions">
-                  {row.role !== 'admin' && <>
-                    <button type="button" disabled={busy} onClick={() => toggle(row)}>{row.isActive ? 'Deactivate' : 'Activate'}</button>
-                    <button type="button" disabled={busy} onClick={() => reset(row)}>New setup link</button>
-                  </>}
+                <td>
+                  {row.role === 'admin' ? <span className="ac-muted">Protected account</span> : (
+                    <div className="ac-actions">
+                      <button type="button" className={row.isActive ? 'danger' : 'positive'} disabled={busy} onClick={() => toggle(row)}>{row.isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button type="button" disabled={busy} onClick={() => reset(row)}>New setup link</button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}</tbody>
