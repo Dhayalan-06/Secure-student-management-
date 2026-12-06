@@ -19,6 +19,7 @@ const REQUIRED = {
   attendance_records: ['session_id', 'student_id', 'status'],
   attendance_audit: ['session_id', 'actor_id', 'action', 'before_data', 'after_data'],
   attendance_condonations: ['student_id', 'semester', 'reason', 'from_date', 'to_date', 'file_path', 'status', 'reviewed_by'],
+  semester_promotions: ['department_id', 'from_semester', 'to_semester', 'student_count', 'source', 'promoted_by'],
 };
 
 async function main() {

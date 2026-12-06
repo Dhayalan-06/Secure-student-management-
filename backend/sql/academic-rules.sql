@@ -112,3 +112,15 @@ CREATE TABLE IF NOT EXISTS attendance_condonations (
   CHECK (to_date >= from_date)
 );
 CREATE INDEX IF NOT EXISTS idx_attendance_condonations_student ON attendance_condonations (student_id, semester);
+
+-- 7. Semester promotion log: who moved which class from one semester to the next.
+CREATE TABLE IF NOT EXISTS semester_promotions (
+  id SERIAL PRIMARY KEY,
+  department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+  from_semester SMALLINT CHECK (from_semester BETWEEN 0 AND 8),
+  to_semester SMALLINT NOT NULL CHECK (to_semester BETWEEN 1 AND 8),
+  student_count INTEGER NOT NULL CHECK (student_count >= 0),
+  source VARCHAR(20) NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'backfill')),
+  promoted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

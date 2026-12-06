@@ -88,6 +88,14 @@ describe('Result publication', () => {
     await expect(service.publish(3, 1)).rejects.toThrow(BadRequestException);
   });
 
+  it('reads the PostgreSQL driver answer [rows, count] to UPDATE ... RETURNING', async () => {
+    query.mockResolvedValue([]);
+    query.mockResolvedValueOnce([{ id: 3 }]).mockResolvedValueOnce([[], 0]);
+    await expect(service.publish(3, 1)).rejects.toThrow('Enter marks before publishing this semester');
+    query.mockResolvedValueOnce([{ id: 3 }]).mockResolvedValueOnce([[{ id: 6 }, { id: 7 }, { id: 8 }], 3]);
+    await expect(service.publish(3, 2)).resolves.toMatchObject({ count: 3 });
+  });
+
   it('publishes the selected student and semester', async () => {
     query.mockResolvedValue([]);
     query.mockResolvedValueOnce([{ id: 3 }]).mockResolvedValueOnce([{ id: 6 }]);

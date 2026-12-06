@@ -13,6 +13,7 @@ import HallticketForum from './HallticketForum';
 import Timetable from './Timetable';
 import ManageStaff from './ManageStaff';
 import Attendance from './Attendance';
+import PromoteSemester from './PromoteSemester';
 import SetPassword from './SetPassword';
 import './registry.css';
 import './results.css';
@@ -980,7 +981,7 @@ export default function App() {
           <Timetable isAdmin={canManageTimetable} isStudent={isStudent} />
         )}
         {workspacePage.id === 'attendance' && <Attendance role={role} />}
-        {workspacePage.id === 'issue-results' && (isAdmin || isHead) && <IssueResults initialEdit={state} />}
+        {workspacePage.id === 'issue-results' && (isAdmin || isHead) && <><IssueResults initialEdit={state} /><PromoteSemester isAdmin={isAdmin} /></>}
         {workspacePage.id === 'manage-staff' && (isAdmin || isHead) && <ManageStaff isAdmin={isAdmin} />}
         {workspacePage.id === 'hallticket-forum' && (
           <HallticketForum isAdmin={isAdmin} isStudent={isStudent} />

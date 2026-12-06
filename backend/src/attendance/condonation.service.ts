@@ -4,6 +4,7 @@ import { UserRole } from '../users/user.entity';
 import { assertDeptAccess } from '../common/utils/dept-scope';
 import { removeStoredFile, saveUpload } from '../common/storage/file-storage';
 import { CreateCondonationDto, ReviewCondonationDto } from './dto/condonation.dto';
+import { returnedRows } from '../common/utils/returned-rows';
 
 const LIST_COLUMNS = `c.id, c.student_id AS "studentId", st.name AS "studentName", st.registration_number AS "registrationNumber",
   st.department_id AS "departmentId", d.name AS "departmentName", c.semester, c.reason,
@@ -122,8 +123,7 @@ export class CondonationService {
        WHERE id = $1 AND status = 'pending' RETURNING id, status`,
       [id, dto.status, dto.note?.trim() || null, user.id],
     );
-    // The postgres driver answers UPDATE … RETURNING with [rows, affectedCount].
-    const [updated] = Array.isArray(result?.[0]) ? result[0] : result;
+    const [updated] = returnedRows(result);
     if (!updated) throw new BadRequestException('This certificate was reviewed by someone else just now');
     return updated;
   }

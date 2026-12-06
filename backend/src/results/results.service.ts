@@ -7,6 +7,7 @@ import {
 import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scope';
+import { returnedRows } from '../common/utils/returned-rows';
 import { isTeaching, loadSubjectFor } from '../common/utils/subject-access';
 import { CreateSubjectDto } from './dto/create-subject.dto';
 import { SaveMarkDto } from './dto/save-mark.dto';
@@ -317,9 +318,9 @@ export class ResultsService {
       throw new BadRequestException('Credits must be between 0.5 and 20, in steps of 0.5');
     }
     const subject = await loadSubjectFor(this.dataSource, user, subjectId);
-    const [row] = await this.dataSource.query(
+    const [row] = returnedRows(await this.dataSource.query(
       'UPDATE subjects SET credits = $2 WHERE id = $1 RETURNING id, credits::float AS credits', [subject.id, credits],
-    );
+    ));
     return row;
   }
 
@@ -575,11 +576,11 @@ export class ResultsService {
     }
     const [student] = await this.dataSource.query('SELECT id FROM students WHERE id = $1', [studentId]);
     if (!student) throw new NotFoundException('Student not found');
-    const rows = await this.dataSource.query(
+    const rows = returnedRows(await this.dataSource.query(
       `UPDATE semester_marks sm SET published = TRUE, published_at = NOW()
        FROM subjects sub WHERE sm.subject_id = sub.id AND sm.student_id = $1 AND sub.semester = $2
        RETURNING sm.id`, [studentId, semester],
-    );
+    ));
     if (!rows.length) throw new BadRequestException('Enter marks before publishing this semester');
     const cgpa = await this.recomputeCgpa(studentId);
     return { studentId, semester, published: true, count: rows.length, cgpa };

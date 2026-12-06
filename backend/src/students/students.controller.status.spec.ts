@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { StudentsController } from './students.controller';
 import { StudentsService } from './students.service';
+import { SemesterPromotionService } from './semester-promotion.service';
 
 describe('StudentsController HTTP status codes', () => {
   let app: INestApplication;
@@ -14,6 +15,7 @@ describe('StudentsController HTTP status codes', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [StudentsController],
       providers: [
+        { provide: SemesterPromotionService, useValue: {} },
         {
           provide: StudentsService,
           useValue: {

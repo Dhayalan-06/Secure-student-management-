@@ -17,7 +17,7 @@ describe('StudentsController', () => {
       update: jest.fn(),
       remove: jest.fn(),
     };
-    controller = new StudentsController(service as unknown as StudentsService);
+    controller = new StudentsController(service as unknown as StudentsService, {} as never);
   });
 
   it('returns the student list on success', async () => {
