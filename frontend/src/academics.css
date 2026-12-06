@@ -81,3 +81,46 @@
 .ac-check { display: flex; align-items: center; gap: 0.5rem; }
 .ac-sticky-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.85rem; }
 .rs-current { margin-bottom: 0.75rem; }
+.ac-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
+.ac-tabs button {
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--foreground);
+  border-radius: 999px;
+  padding: 0.42rem 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ac-tabs button[aria-selected='true'] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.ac-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.45rem; }
+.ac-actions input { min-width: 9rem; }
+.ac-eligibility { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.4rem; }
+.ac-eligibility li { display: flex; gap: 0.6rem; align-items: baseline; }
+/* Inside the shared .forum-form grid: full-width blocks and inline checkboxes. */
+.forum-form > .ac-grid, .forum-form > fieldset, .forum-form > .ac-sticky-actions,
+.forum-form > .forum-error, .forum-form > .forum-notice, .forum-form > label:has(textarea) { grid-column: 1 / -1; }
+.forum-form fieldset.ac-callout { margin: 0; display: grid; gap: 0.6rem; }
+.forum-form fieldset legend { font-weight: 700; padding: 0 0.3rem; }
+.forum-form label.ac-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--foreground);
+}
+.forum-form label.ac-check input { min-height: 0; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary); }
+.forum-form textarea {
+  border: 1px solid var(--control);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--surface);
+  color: var(--foreground);
+  resize: vertical;
+}

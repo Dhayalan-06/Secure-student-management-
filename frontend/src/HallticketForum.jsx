@@ -2,6 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import CtaButton from './CtaButton';
 import Select from './Select.jsx';
+import './academics.css';
+
+const RULE_LABELS = { attendance: 'Attendance', fees: 'Fees', results: 'Previous results' };
+
+/** The eligibility engine's verdict, rule by rule, as the server computed it. */
+export function EligibilityCard({ eligibility }) {
+  if (!eligibility?.checks?.length) return null;
+  return (
+    <section className={`ac-callout ${eligibility.eligible ? 'ok' : 'warn'}`} aria-label="Hall ticket eligibility">
+      <p><strong>{eligibility.eligible ? 'You are eligible for your hall ticket.' : 'You are not eligible for your hall ticket yet.'}</strong></p>
+      <ul className="ac-eligibility">
+        {eligibility.checks.map((check) => (
+          <li key={check.rule}>
+            <span className={`ac-badge ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? 'OK' : 'Blocked'}</span>
+            <span><strong>{RULE_LABELS[check.rule] ?? check.rule}:</strong> {check.message}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -69,20 +90,19 @@ function StudentHallticket() {
   if (state.status === 'missing-registration') {
     return <p className="forum-empty">Your registration number has not been assigned yet. Please contact the administration before your hall ticket can be issued.</p>;
   }
-  if (state.status === 'tuition-pending') {
-    return <p className="forum-empty">Your tuition fee has not been cleared yet. Please pay your tuition fee and confirm payment with the administration before proceeding.</p>;
-  }
-  if (state.status === 'exam-fee-pending') {
-    return <p className="forum-empty">Your exam fee has not been cleared yet. Please pay your exam fee and confirm payment with the administration. Your hall ticket will be available once it is cleared.</p>;
-  }
-  if (state.status === 'results-pending') {
-    return <p className="forum-empty">{state.message}</p>;
+  if (['fee-pending', 'attendance-shortage', 'results-pending', 'tuition-pending', 'exam-fee-pending'].includes(state.status)) {
+    return state.eligibility
+      ? <EligibilityCard eligibility={state.eligibility} />
+      : <p className="forum-empty">{state.message || 'Your hall ticket is locked until the pending requirements are cleared.'}</p>;
   }
   if (state.status === 'no-session') {
-    return <p className="forum-empty">No exam session has been configured yet for your department and semester.</p>;
+    return <><EligibilityCard eligibility={state.eligibility} /><p className="forum-empty">No exam session has been configured yet for your department and semester.</p></>;
   }
   if (state.status === 'not-issued') {
-    return <p className="forum-empty">Your hall ticket for <strong>{state.sessionName}</strong> has not been issued yet. Check back after the administration issues it.</p>;
+    return <><EligibilityCard eligibility={state.eligibility} /><p className="forum-empty">Your hall ticket for <strong>{state.sessionName}</strong> has not been issued yet. Check back after the administration issues it.</p></>;
+  }
+  if (state.status !== 'issued') {
+    return <p className="forum-empty">Your hall ticket is not available yet.</p>;
   }
   return (
     <section className="forum-section" aria-label="Your hall ticket">

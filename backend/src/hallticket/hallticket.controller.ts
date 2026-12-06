@@ -113,6 +113,12 @@ export class HallticketController {
     return this.hallticket.batchIssue(req.user, departmentId, semester, studentIds);
   }
 
+  @Get('eligibility/:studentId')
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  eligibility(@Req() req: any, @Param('studentId', ParseIntPipe) studentId: number) {
+    return this.hallticket.eligibilityFor(req.user, studentId);
+  }
+
   @Get('mine')
   @Roles(UserRole.STUDENT)
   mine(@Req() req: any) {

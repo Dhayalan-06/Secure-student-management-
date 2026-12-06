@@ -12,6 +12,7 @@ import MaterialForum from './MaterialForum';
 import HallticketForum from './HallticketForum';
 import Timetable from './Timetable';
 import ManageStaff from './ManageStaff';
+import Attendance from './Attendance';
 import SetPassword from './SetPassword';
 import './registry.css';
 import './results.css';
@@ -978,6 +979,7 @@ export default function App() {
         {workspacePage.id === 'timetable' && (
           <Timetable isAdmin={canManageTimetable} isStudent={isStudent} />
         )}
+        {workspacePage.id === 'attendance' && <Attendance role={role} />}
         {workspacePage.id === 'issue-results' && (isAdmin || isHead) && <IssueResults initialEdit={state} />}
         {workspacePage.id === 'manage-staff' && (isAdmin || isHead) && <ManageStaff isAdmin={isAdmin} />}
         {workspacePage.id === 'hallticket-forum' && (

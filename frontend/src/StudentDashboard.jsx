@@ -8,6 +8,8 @@ const ticketCopy = {
   'missing-registration': { tone: 'warn', label: 'Waiting for registration number' },
   'tuition-pending': { tone: 'warn', label: 'Clear tuition fee to unlock' },
   'exam-fee-pending': { tone: 'warn', label: 'Pay exam fee to unlock' },
+  'fee-pending': { tone: 'warn', label: 'Clear pending fees to unlock' },
+  'attendance-shortage': { tone: 'warn', label: 'Attendance below the minimum' },
   'results-pending': { tone: 'info', label: 'Previous results not announced' },
   'no-session': { tone: 'info', label: 'No exam session yet' },
   'not-issued': { tone: 'info', label: 'Not issued yet' },
@@ -49,7 +51,8 @@ export default function StudentDashboard() {
   if (fees?.overdue) todo.push({ tone: 'danger', to: '/fees', title: `${plural(fees.overdue, 'fee')} overdue`, detail: fees.nextDue ? `${dueName} was due ${shortDate(fees.nextDue.dueDate)}` : 'Past its due date', action: 'Fee ledger' });
   else if (fees?.nextDue) todo.push({ tone: 'warn', to: '/fees', title: `${dueName} due ${shortDate(fees.nextDue.dueDate)}`, detail: `${inr.format(fees.nextDue.amount)} outstanding`, action: 'Fee ledger' });
   if (ticket?.status === 'issued') todo.push({ tone: 'good', to: '/hallticket-forum', title: `Hall ticket ready for ${ticket.sessionName}`, detail: 'Download and print it before your exam', action: 'Download' });
-  else if (ticket && ['tuition-pending', 'exam-fee-pending'].includes(ticket.status)) todo.push({ tone: 'warn', to: '/fees', title: 'Hall ticket locked by a pending fee', detail: ticketInfo.label, action: 'Fee ledger' });
+  else if (ticket && ['tuition-pending', 'exam-fee-pending', 'fee-pending'].includes(ticket.status)) todo.push({ tone: 'warn', to: '/fees', title: 'Hall ticket locked by a pending fee', detail: ticketInfo.label, action: 'Fee ledger' });
+  else if (ticket?.status === 'attendance-shortage') todo.push({ tone: 'warn', to: '/attendance', title: 'Hall ticket locked by attendance', detail: ticket.message || ticketInfo.label, action: 'My attendance' });
 
   return (
     <div className="dash dash--student" aria-busy={state.status === 'loading'}>

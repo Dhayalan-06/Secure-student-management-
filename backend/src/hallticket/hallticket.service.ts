@@ -6,6 +6,30 @@ import { assertDeptAccess, departmentListQuery } from '../common/utils/dept-scop
 import { readStoredFile, removeStoredFile, saveFile, saveUpload } from '../common/storage/file-storage';
 import { renderHallTicketPdf } from './hallticket-pdf';
 import { CreateExamSessionDto } from './dto/create-exam-session.dto';
+import { AttendanceService } from '../attendance/attendance.service';
+import { AcademicSettingsService } from '../attendance/academic-settings.service';
+import { standingAllowsHallTicket } from '../attendance/attendance-policy';
+
+export type EligibilityRule = 'attendance' | 'fees' | 'results';
+
+export interface EligibilityCheck {
+  rule: EligibilityRule;
+  enforced: boolean;
+  ok: boolean;
+  message: string;
+}
+
+export interface HallTicketEligibility {
+  eligible: boolean;
+  checks: EligibilityCheck[];
+  attendance: { percentage: number | null; standing: string; present: number; total: number; classesNeeded: number } | null;
+}
+
+const BLOCKED_STATUS: Record<EligibilityRule, string> = {
+  attendance: 'attendance-shortage',
+  fees: 'fee-pending',
+  results: 'results-pending',
+};
 
 // Matches exam_timetable.subject_code (e.g. "PH3151") against the real subjects.code,
 // which always ends with the same code (e.g. "IMP-D5-S1-PH3151" or "D5S1-PH3151").
@@ -18,7 +42,79 @@ export const SCHEDULE_JOIN = `
 
 @Injectable()
 export class HallticketService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly attendance: AttendanceService,
+    private readonly settings: AcademicSettingsService,
+  ) {}
+
+  /**
+   * Hall-ticket eligibility engine. Each rule can be switched off by the admin in
+   * academic_settings; a switched-off rule is reported but never blocks.
+   *  - attendance: current-semester standing must be eligible, condoned (approved medical
+   *    certificate) or have no marked classes yet;
+   *  - fees: no PENDING fee of any kind;
+   *  - results: the previous semester's results must be released (published or imported).
+   */
+  async checkHallTicketEligibility(student: { id: number; departmentId: number; currentSemester: number }): Promise<HallTicketEligibility> {
+    const rules = await this.settings.get();
+    const semester = Number(student.currentSemester);
+    const checks: EligibilityCheck[] = [];
+
+    const { overall } = await this.attendance.standing(Number(student.id), Number(student.departmentId), semester, rules);
+    const attendance: HallTicketEligibility['attendance'] = {
+      percentage: overall.percentage, standing: overall.standing, present: overall.present,
+      total: overall.total, classesNeeded: overall.classesNeeded,
+    };
+    const attendanceOk = standingAllowsHallTicket(overall.standing);
+    const attendanceMessage = {
+      eligible: `Attendance ${overall.percentage}% meets the ${rules.minimumAttendance}% minimum.`,
+      condoned: `Attendance ${overall.percentage}% accepted with an approved medical certificate.`,
+      'no-classes': 'No classes have been marked for this semester yet.',
+      condonation: `Attendance ${overall.percentage}% is below ${rules.minimumAttendance}%. Submit a medical certificate for condonation.`,
+      shortage: `Attendance ${overall.percentage}% is below the ${rules.condonationMinimum}% condonation limit.`,
+    }[overall.standing];
+    checks.push({
+      rule: 'attendance', enforced: rules.enforceAttendance, ok: attendanceOk || !rules.enforceAttendance,
+      message: rules.enforceAttendance || attendanceOk ? attendanceMessage : `${attendanceMessage} (rule switched off by the admin)`,
+    });
+
+    const [fees] = await this.dataSource.query(
+      `SELECT COUNT(*)::int AS pending, COALESCE(SUM(amount), 0)::float AS amount FROM fee_transactions
+       WHERE student_id = $1 AND status = 'PENDING'`,
+      [student.id],
+    );
+    const pendingFees = Number(fees?.pending ?? 0);
+    const feeMessage = pendingFees
+      ? `${pendingFees} fee${pendingFees === 1 ? '' : 's'} pending. Clear them in the fee ledger.`
+      : 'No pending fees.';
+    checks.push({
+      rule: 'fees', enforced: rules.enforceFees, ok: !pendingFees || !rules.enforceFees,
+      message: rules.enforceFees || !pendingFees ? feeMessage : `${feeMessage} (rule switched off by the admin)`,
+    });
+
+    const released = await this.hasPublishedPreviousResult(Number(student.id), semester);
+    const resultMessage = released
+      ? (semester <= 1 ? 'No previous semester to check.' : `Semester ${semester - 1} results are released.`)
+      : `Semester ${semester - 1} results have not been announced yet.`;
+    checks.push({
+      rule: 'results', enforced: rules.enforceResults, ok: released || !rules.enforceResults,
+      message: rules.enforceResults || released ? resultMessage : `${resultMessage} (rule switched off by the admin)`,
+    });
+
+    return { eligible: checks.every((check) => check.ok), checks, attendance };
+  }
+
+  /** Eligibility of one student, for admin / head views. */
+  async eligibilityFor(user: any, studentId: number) {
+    const [student] = await this.dataSource.query(
+      'SELECT id, name, department_id AS "departmentId", current_semester AS "currentSemester" FROM students WHERE id = $1',
+      [studentId],
+    );
+    if (!student) throw new NotFoundException('Student not found');
+    if (user.role === UserRole.DEPARTMENT_HEAD) assertDeptAccess(user, student.departmentId);
+    return { studentId: student.id, name: student.name, semester: Number(student.currentSemester), ...await this.checkHallTicketEligibility(student) };
+  }
 
   departments(user?: any) {
     return this.dataSource.query(...departmentListQuery(user));
@@ -208,7 +304,13 @@ export class HallticketService {
     if (user && user.role === UserRole.DEPARTMENT_HEAD) {
       assertDeptAccess(user, session.departmentId);
     }
-    const { data } = await this.buildTicketData(sessionId, studentId);
+    const { data, student } = await this.buildTicketData(sessionId, studentId);
+    if (Number(student.currentSemester) === Number(session.semester)) {
+      const eligibility = await this.checkHallTicketEligibility(student);
+      if (!eligibility.eligible) {
+        throw new BadRequestException(`Not eligible: ${eligibility.checks.filter((check) => !check.ok).map((check) => check.message).join(' ')}`);
+      }
+    }
     if (!data.subjects.length) {
       throw new BadRequestException('No exam_timetable entries were found for this department and semester');
     }
@@ -244,24 +346,19 @@ export class HallticketService {
     return student ?? null;
   }
 
-  private async hasNoPendingFeesByKeyword(studentId: number, keyword: string): Promise<boolean> {
-    const [row] = await this.dataSource.query(
-      `SELECT 1 FROM fee_transactions
-       WHERE student_id = $1 AND status = 'PENDING'
-         AND LOWER(description) LIKE '%' || LOWER($2) || '%'
-       LIMIT 1`,
-      [studentId, keyword],
-    );
-    return !row;
-  }
-
   private async hasPublishedPreviousResult(studentId: number, semester: number) {
     if (semester <= 1) return true;
+    const modern = `SELECT 1 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
+       WHERE sm.student_id = $1 AND sub.semester = $2 AND sm.published = TRUE`;
     const [result] = await this.dataSource.query(
-      `SELECT 1 FROM semester_marks sm JOIN subjects sub ON sub.id = sm.subject_id
-       WHERE sm.student_id = $1 AND sub.semester = $2 AND sm.published = TRUE LIMIT 1`,
+      `SELECT 1 WHERE EXISTS (${modern}) OR EXISTS (
+         SELECT 1 FROM students st JOIN student_marks m ON m.reg_no = st.registration_number
+         WHERE st.id = $1 AND m.sem_no = $2)`,
       [studentId, semester - 1],
-    );
+    ).catch((error: any) => {
+      if (error.code !== '42P01') throw error;
+      return this.dataSource.query(`${modern} LIMIT 1`, [studentId, semester - 1]);
+    });
     return Boolean(result);
   }
 
@@ -269,25 +366,20 @@ export class HallticketService {
     const student = await this.studentProfile(user.id);
     if (!student) throw new NotFoundException('No linked student profile was found for this account');
     if (!student.registrationNumber) return { status: 'missing-registration' };
-    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'tuition'))) return { status: 'tuition-pending' };
-    if (!(await this.hasNoPendingFeesByKeyword(student.id, 'exam'))) return { status: 'exam-fee-pending' };
-    if (!(await this.hasPublishedPreviousResult(student.id, Number(student.currentSemester)))) {
-      return {
-        status: 'results-pending',
-        message: `Your semester ${student.currentSemester - 1} results have not been announced yet. Your hall ticket will be available once they are published.`,
-      };
-    }
+    const eligibility = await this.checkHallTicketEligibility(student);
+    const blocked = eligibility.checks.find((check) => !check.ok);
+    if (blocked) return { status: BLOCKED_STATUS[blocked.rule], message: blocked.message, eligibility };
     const [session] = await this.dataSource.query(
       `SELECT id, name FROM exam_sessions WHERE department_id = $1 AND semester = $2 ORDER BY created_at DESC LIMIT 1`,
       [student.departmentId, student.currentSemester],
     );
-    if (!session) return { status: 'no-session' };
+    if (!session) return { status: 'no-session', eligibility };
     const [ticket] = await this.dataSource.query(
       `SELECT id, issued_at AS "issuedAt", is_official AS "isOfficial" FROM hall_tickets
        WHERE student_id = $1 AND exam_session_id = $2`,
       [student.id, session.id],
     );
-    if (!ticket) return { status: 'not-issued', sessionName: session.name };
+    if (!ticket) return { status: 'not-issued', sessionName: session.name, eligibility };
     return {
       status: 'issued',
       id: ticket.id,
@@ -295,6 +387,7 @@ export class HallticketService {
       isOfficial: ticket.isOfficial,
       sessionName: session.name,
       studentName: student.name,
+      eligibility,
     };
   }
 
@@ -336,7 +429,7 @@ export class HallticketService {
     const [row] = await this.dataSource.query(
       `SELECT ht.id, ht.file_path AS "filePath", st.id AS "studentId", st.user_id AS "studentUserId",
               st.registration_number AS "registrationNumber", st.name AS "studentName",
-              es.semester, st.department_id AS "departmentId"
+              es.semester, st.department_id AS "departmentId", st.current_semester AS "currentSemester"
        FROM hall_tickets ht JOIN students st ON st.id = ht.student_id
        JOIN exam_sessions es ON es.id = ht.exam_session_id
        WHERE ht.id = $1`,
@@ -350,9 +443,16 @@ export class HallticketService {
     if (user.role === UserRole.DEPARTMENT_HEAD) {
       assertDeptAccess(user, row.departmentId);
     }
-    if (user.role === UserRole.STUDENT &&
-        !(await this.hasPublishedPreviousResult(Number(row.studentId), Number(row.semester)))) {
-      throw new ForbiddenException('Your previous semester results have not been announced yet');
+    if (user.role === UserRole.STUDENT) {
+      if (Number(row.currentSemester) === Number(row.semester)) {
+        // A ticket for the current semester re-checks every rule: attendance can change after issue.
+        const eligibility = await this.checkHallTicketEligibility({ id: row.studentId, departmentId: row.departmentId, currentSemester: row.currentSemester });
+        const blocked = eligibility.checks.find((check) => !check.ok);
+        if (blocked) throw new ForbiddenException(blocked.message);
+      } else if ((await this.settings.get()).enforceResults
+        && !(await this.hasPublishedPreviousResult(Number(row.studentId), Number(row.semester)))) {
+        throw new ForbiddenException('Your previous semester results have not been announced yet');
+      }
     }
     return row;
   }
