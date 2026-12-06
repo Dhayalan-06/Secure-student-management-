@@ -13,7 +13,7 @@ export class FacultyController {
   // ── Assignments ──────────────────────────────────────────────────────────
 
   @Get('assignments')
-  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.FACULTY)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD, UserRole.STAFF, UserRole.FACULTY)
   listAssignments(@Req() req: any, @Query('departmentId') departmentId?: string) {
     const deptId = departmentId ? Number(departmentId) : undefined;
     return this.faculty.listAssignments(req.user, deptId);

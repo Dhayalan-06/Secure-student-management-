@@ -11,6 +11,8 @@ import FeeStudentCombobox from './FeeStudentCombobox';
 import MaterialForum from './MaterialForum';
 import HallticketForum from './HallticketForum';
 import Timetable from './Timetable';
+import ManageStaff from './ManageStaff';
+import SetPassword from './SetPassword';
 import './registry.css';
 import './results.css';
 import './forum.css';
@@ -121,6 +123,10 @@ const workspacePages = [
     ],
   },
   {
+    id: 'manage-staff', path: '/manage-staff', label: 'Manage Staff',
+    icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M19 8v6M22 11h-6" /></svg>,
+  },
+  {
     id: 'issue-results', path: '/issue-results', label: 'Publish Result',
     icon: <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM8 12h8M8 16h5M16 4v4h4" /></svg>,
   },
@@ -183,12 +189,14 @@ export default function App() {
 
   const role = String(user?.role || '').toUpperCase();
   const isAdmin = role === 'ADMIN';
-  const canManageTimetable = isAdmin || role === 'DEPARTMENT_HEAD';
+  const isHead = role === 'DEPARTMENT_HEAD';
+  const canManageTimetable = isAdmin || isHead;
   const isStudent = role === 'STUDENT';
   const canViewFees = isAdmin || role === 'STUDENT';
   const allowedPages = workspacePages.filter((page) =>
     (page.id !== 'fees' || canViewFees) &&
-    (page.id !== 'issue-results' || isAdmin) &&
+    (page.id !== 'issue-results' || isAdmin || isHead) &&
+    (page.id !== 'manage-staff' || isAdmin || isHead) &&
     (page.id !== 'hallticket-forum' || isAdmin || isStudent)
   ).filter((page) => !(isStudent && page.id === 'home'));
   const allowedLeafPages = flattenPages(allowedPages);
@@ -273,7 +281,7 @@ export default function App() {
     if (user && isStudent && path === '/home') {
       navigate('/students', { replace: true });
     }
-    if (user && path === '/issue-results' && !isAdmin) {
+    if (user && path === '/issue-results' && !isAdmin && !isHead) {
       navigate('/students', { replace: true });
     }
     if (user && path === '/hallticket-forum' && !isAdmin && !isStudent) {
@@ -282,7 +290,7 @@ export default function App() {
     if (user && path === '/material-forum') {
       navigate('/material-forum/notes', { replace: true });
     }
-  }, [user, path, canViewFees, navigate, isStudent, isAdmin]);
+  }, [user, path, canViewFees, navigate, isStudent, isAdmin, isHead]);
 
   useEffect(() => {
     if (!user) return;
@@ -567,6 +575,10 @@ export default function App() {
 
   if (checkingSession) {
     return <main className="grid min-h-screen place-items-center" aria-busy="true">Checking your session…</main>;
+  }
+
+  if (!user && path === '/set-password') {
+    return <SetPassword onDone={() => navigate('/', { replace: true })} />;
   }
 
   if (!user) {
@@ -966,7 +978,8 @@ export default function App() {
         {workspacePage.id === 'timetable' && (
           <Timetable isAdmin={canManageTimetable} isStudent={isStudent} />
         )}
-        {workspacePage.id === 'issue-results' && isAdmin && <IssueResults initialEdit={state} />}
+        {workspacePage.id === 'issue-results' && (isAdmin || isHead) && <IssueResults initialEdit={state} />}
+        {workspacePage.id === 'manage-staff' && (isAdmin || isHead) && <ManageStaff isAdmin={isAdmin} />}
         {workspacePage.id === 'hallticket-forum' && (
           <HallticketForum isAdmin={isAdmin} isStudent={isStudent} />
         )}

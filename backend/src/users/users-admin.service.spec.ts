@@ -121,9 +121,54 @@ describe('UsersAdminService.updateAccount', () => {
 describe('UsersAdminService.issueResetToken', () => {
   it('refuses to reset the administrator password and retires older tokens otherwise', async () => {
     await expect(build(() => [{ id: 1, role: 'admin' }]).service.issueResetToken(1, 2)).rejects.toBeInstanceOf(ForbiddenException);
-    const { calls, service } = build((sql) => (/SELECT id, role FROM users/.test(sql) ? [{ id: 60, role: 'staff' }] : undefined));
+    const { calls, service } = build((sql) => (/SELECT u.id, u.role, uda.department_id/.test(sql) ? [{ id: 60, role: 'staff', departmentId: 1 }] : undefined));
     const out = await service.issueResetToken(60, 1);
     expect(out.resetToken).toMatch(/^[0-9a-f]{64}$/);
     expect(calls.some(({ sql }) => /SET used = true, used_at = NOW\(\) WHERE user_id/.test(sql))).toBe(true);
+  });
+});
+
+describe('Department heads manage staff of their own department only', () => {
+  const head = { id: 7, role: 'department_head', departmentId: 3 };
+
+  it('lists only staff and faculty of the head\'s department', async () => {
+    const { calls, service } = build(() => []);
+    await service.listStaff(head);
+    expect(calls[0].params).toEqual([3, ['staff', 'faculty']]);
+    await service.listStaff({ id: 1, role: 'admin' });
+    expect(calls[1].params).toEqual([null, ['staff', 'faculty']]);
+  });
+
+  it('creates staff in the head\'s own department, ignoring the department the browser sent', async () => {
+    const { calls, service } = build((sql) => {
+      if (/SELECT id FROM departments/.test(sql)) return [{ id: 3 }];
+      if (/INSERT INTO users/.test(sql)) return [{ id: 51, email: 'staff@it.test', role: 'staff', isActive: true }];
+      return undefined;
+    });
+    const account: any = await service.createAccount(head, { email: 'staff@it.test', role: 'staff', departmentId: 5 });
+    expect(account.departmentId).toBe(3);
+    expect(calls.find(({ sql }) => /INSERT INTO user_department_assignments/.test(sql))!.params).toEqual([51, 3]);
+  });
+
+  it('refuses to let a head appoint another head', async () => {
+    await expect(build(createHandler).service.createAccount(head, { email: 'x@y.test', role: 'department_head', departmentId: 3 }))
+      .rejects.toThrow('Department heads can only add staff or faculty');
+  });
+
+  it('refuses changes to staff of another department, and role or department moves', async () => {
+    const other = build((sql) => (/FOR UPDATE|uda.department_id AS/.test(sql) ? [{ id: 60, role: 'staff', isActive: true, departmentId: 4 }] : undefined));
+    await expect(other.service.updateAccount(60, head, { isActive: false })).rejects.toThrow('own department');
+    await expect(other.service.issueResetToken(60, head)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(build(() => []).service.updateAccount(60, head, { role: 'faculty' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(build(() => []).service.updateAccount(60, head, { departmentId: 4 })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lets a head deactivate staff of their own department', async () => {
+    const { service } = build((sql) => {
+      if (/FOR UPDATE/.test(sql)) return [{ id: 60, role: 'staff', isActive: true, departmentId: 3 }];
+      if (/SELECT u\.id, u\.email/.test(sql)) return [{ id: 60, role: 'staff', isActive: false, departmentId: 3 }];
+      return undefined;
+    });
+    await expect(service.updateAccount(60, head, { isActive: false })).resolves.toMatchObject({ isActive: false });
   });
 });

@@ -22,11 +22,29 @@ type UpdateBody = { isActive?: boolean; role?: string; departmentId?: number };
 
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
 
+/** Teaching roles a department head may appoint inside their own department. */
+const HEAD_MANAGED_ROLES: string[] = [UserRole.STAFF, UserRole.FACULTY];
+
+/** The signed-in user (req.user). A bare id is treated as the administrator, as before. */
+type Actor = number | { id: number; role: string; departmentId?: number | null };
+
+function actorOf(actor: Actor) {
+  return typeof actor === 'number' ? { id: actor, role: UserRole.ADMIN as string, departmentId: null } : actor;
+}
+
+/** Department heads manage only staff/faculty of their own department (department taken from the database record). */
+function headDepartment(actor: { role: string; departmentId?: number | null }): number | null {
+  if (actor.role !== UserRole.DEPARTMENT_HEAD) return null;
+  if (!actor.departmentId) throw new ForbiddenException('No department assignment found');
+  return Number(actor.departmentId);
+}
+
 @Injectable()
 export class UsersAdminService {
   constructor(private readonly dataSource: DataSource) {}
 
-  async listStaff() {
+  async listStaff(actor: Actor = 0) {
+    const scope = headDepartment(actorOf(actor));
     return this.dataSource.query(
       `SELECT u.id, u.email, u.role, u.is_active AS "isActive", u.created_at AS "createdAt",
               uda.department_id AS "departmentId", d.name AS "departmentName",
@@ -36,17 +54,26 @@ export class UsersAdminService {
        LEFT JOIN user_department_assignments uda ON uda.user_id = u.id
        LEFT JOIN departments d ON d.id = uda.department_id
        WHERE u.role <> 'student'
+         AND ($1::int IS NULL OR (u.role = ANY($2::text[]) AND uda.department_id = $1::int))
        ORDER BY u.role, u.email`,
+      [scope, HEAD_MANAGED_ROLES],
     );
   }
 
-  async createAccount(actorId: number, body: AccountBody) {
+  async createAccount(actorInput: Actor, body: AccountBody) {
+    const actor = actorOf(actorInput);
+    const actorId = actor.id;
+    const scope = headDepartment(actor);
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!EMAIL_PATTERN.test(email)) throw new BadRequestException('A valid email is required');
     if (!body.role || !MANAGED_ROLES.includes(body.role)) {
       throw new BadRequestException('role must be department_head, staff or faculty');
     }
-    const departmentId = this.requireDepartmentId(body.departmentId);
+    if (scope !== null && !HEAD_MANAGED_ROLES.includes(body.role)) {
+      throw new ForbiddenException('Department heads can only add staff or faculty');
+    }
+    // A head always appoints into their own department, whatever the browser sent.
+    const departmentId = scope ?? this.requireDepartmentId(body.departmentId);
 
     // Nobody knows this password: the account becomes usable only through the one-time setup token.
     const placeholderHash = await bcrypt.hash(randomBytes(32).toString('hex'), 12);
@@ -69,9 +96,15 @@ export class UsersAdminService {
     });
   }
 
-  async updateAccount(id: number, actorId: number, body: UpdateBody) {
+  async updateAccount(id: number, actorInput: Actor, body: UpdateBody) {
+    const actor = actorOf(actorInput);
+    const actorId = actor.id;
+    const scope = headDepartment(actor);
     if (id === actorId) {
       throw new ForbiddenException('You cannot change your own account here');
+    }
+    if (scope !== null && (body.role !== undefined || body.departmentId !== undefined)) {
+      throw new ForbiddenException('Department heads can only activate or deactivate staff accounts');
     }
     if (body.isActive !== undefined && typeof body.isActive !== 'boolean') {
       throw new BadRequestException('isActive must be true or false');
@@ -93,6 +126,9 @@ export class UsersAdminService {
       if (user.role === UserRole.ADMIN) throw new ForbiddenException('Cannot modify an admin account');
       if (user.role === UserRole.STUDENT) {
         throw new BadRequestException('Student accounts are managed from the student register');
+      }
+      if (scope !== null && (!HEAD_MANAGED_ROLES.includes(user.role) || Number(user.departmentId) !== scope)) {
+        throw new ForbiddenException('You can only manage staff of your own department');
       }
       if (departmentId !== undefined) await this.assertDepartmentExists(manager, departmentId);
 
@@ -140,12 +176,22 @@ export class UsersAdminService {
     });
   }
 
-  async issueResetToken(userId: number, actorId: number) {
+  async issueResetToken(userId: number, actorInput: Actor) {
+    const actor = actorOf(actorInput);
+    const actorId = actor.id;
+    const scope = headDepartment(actor);
     return this.dataSource.transaction(async (manager) => {
-      const [user] = await manager.query('SELECT id, role FROM users WHERE id = $1', [userId]);
+      const [user] = await manager.query(
+        `SELECT u.id, u.role, uda.department_id AS "departmentId"
+         FROM users u LEFT JOIN user_department_assignments uda ON uda.user_id = u.id WHERE u.id = $1`,
+        [userId],
+      );
       if (!user) throw new NotFoundException('User not found');
       if (user.role === UserRole.ADMIN) {
         throw new ForbiddenException('The administrator password is managed through the server configuration');
+      }
+      if (scope !== null && (!HEAD_MANAGED_ROLES.includes(user.role) || Number(user.departmentId) !== scope)) {
+        throw new ForbiddenException('You can only manage staff of your own department');
       }
       const issued = await this.issueToken(manager, userId, actorId, 'reset');
       await this.audit(manager, actorId, userId, 'reset_token_issued', {});

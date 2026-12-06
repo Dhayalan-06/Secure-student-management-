@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { assertDeptAccess } from '../common/utils/dept-scope';
+import { isTeaching } from '../common/utils/subject-access';
 
 @Injectable()
 export class FacultyService {
@@ -14,15 +15,16 @@ export class FacultyService {
     if (user.role === UserRole.DEPARTMENT_HEAD) {
       assertDeptAccess(user, deptId ?? user.departmentId);
       deptId = user.departmentId;
-    } else if (user.role === UserRole.FACULTY) {
-      // faculty sees only their own assignments
+    } else if (isTeaching(user)) {
+      // staff and faculty see only their own assignments
       return this.dataSource.query(
         `SELECT fa.id, fa.user_id AS "userId", u.email, fa.subject_id AS "subjectId",
-                sub.name AS "subjectName", sub.code AS "subjectCode", fa.section, fa.created_at AS "createdAt"
+                sub.name AS "subjectName", sub.code AS "subjectCode", sub.semester, sub.department_id AS "departmentId",
+                fa.section, fa.created_at AS "createdAt"
          FROM faculty_assignments fa
          JOIN users u ON u.id = fa.user_id
          JOIN subjects sub ON sub.id = fa.subject_id
-         WHERE fa.user_id = $1 ORDER BY sub.name`,
+         WHERE fa.user_id = $1 ORDER BY sub.semester, sub.name`,
         [user.id],
       );
     }
@@ -34,11 +36,12 @@ export class FacultyService {
     }
     return this.dataSource.query(
       `SELECT fa.id, fa.user_id AS "userId", u.email, fa.subject_id AS "subjectId",
-              sub.name AS "subjectName", sub.code AS "subjectCode", fa.section, fa.created_at AS "createdAt"
+              sub.name AS "subjectName", sub.code AS "subjectCode", sub.semester, sub.department_id AS "departmentId",
+              fa.section, fa.created_at AS "createdAt"
        FROM faculty_assignments fa
        JOIN users u ON u.id = fa.user_id
        JOIN subjects sub ON sub.id = fa.subject_id
-       ${filter} ORDER BY sub.name`,
+       ${filter} ORDER BY sub.semester, sub.name, u.email`,
       params,
     );
   }
@@ -49,9 +52,17 @@ export class FacultyService {
     if (user.role === UserRole.DEPARTMENT_HEAD) {
       assertDeptAccess(user, subject.departmentId);
     }
-    const [faculty] = await this.dataSource.query('SELECT id, role FROM users WHERE id = $1', [dto.userId]);
+    const [faculty] = await this.dataSource.query(
+      `SELECT u.id, u.role, u.is_active AS "isActive", uda.department_id AS "departmentId"
+       FROM users u LEFT JOIN user_department_assignments uda ON uda.user_id = u.id WHERE u.id = $1`,
+      [dto.userId],
+    );
     if (!faculty) throw new NotFoundException('User not found');
-    if (faculty.role !== UserRole.FACULTY) throw new BadRequestException('User is not a faculty member');
+    if (!isTeaching(faculty)) throw new BadRequestException('Subjects can only be assigned to staff or faculty');
+    if (!faculty.isActive) throw new BadRequestException('This account is disabled');
+    if (subject.departmentId != null && Number(faculty.departmentId) !== Number(subject.departmentId)) {
+      throw new BadRequestException('Staff can only be assigned subjects of their own department');
+    }
     const [row] = await this.dataSource.query(
       `INSERT INTO faculty_assignments (user_id, subject_id, section)
        VALUES ($1, $2, $3)

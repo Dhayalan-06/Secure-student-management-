@@ -1,0 +1,83 @@
+/* Shared styles for Manage Staff, Attendance, Marks entry and Academic settings.
+   Uses the warm peach/ink tokens from index.css so light and dark themes both work. */
+.ac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.85rem 1rem;
+  align-items: end;
+}
+.ac-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 0;
+  border-radius: 0.65rem;
+  padding: 0.62rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ac-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.ac-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.ac-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.ac-section-head h3 { margin: 0; }
+.ac-table-wrap { overflow-x: auto; border: 1px solid var(--divider); border-radius: 0.75rem; }
+.ac-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.ac-table th, .ac-table td { padding: 0.55rem 0.75rem; text-align: left; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+.ac-table thead th { background: var(--raised); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ac-table tbody tr:last-child > * { border-bottom: 0; }
+.ac-table tbody th { font-weight: 600; }
+.ac-table input[type='number'] { width: 5.5rem; }
+.ac-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ac-actions button, .ac-table td > button, .ac-copy button, .ac-toggle button {
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--foreground);
+  border-radius: 0.55rem;
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+.ac-actions button:disabled, .ac-table td > button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ac-muted { color: var(--muted); font-size: 0.85em; }
+.ac-badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ac-badge.ok { background: var(--success-surface); color: var(--success-text); }
+.ac-badge.warn { background: var(--warning-surface); color: var(--warning-text); }
+.ac-badge.bad { background: var(--danger-surface); color: var(--danger-text); }
+.ac-badge.info { background: var(--raised); color: var(--foreground); }
+.ac-callout {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--divider);
+  background: var(--raised);
+}
+.ac-callout p { margin: 0 0 0.5rem; }
+.ac-callout.warn { background: var(--warning-surface); color: var(--warning-text); border-color: transparent; }
+.ac-callout.bad { background: var(--danger-surface); color: var(--danger-text); border-color: transparent; }
+.ac-callout.ok { background: var(--success-surface); color: var(--success-text); border-color: transparent; }
+.ac-copy { display: flex; gap: 0.5rem; }
+.ac-copy input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 0.8rem; }
+.ac-toggle { display: inline-flex; gap: 0.3rem; }
+.ac-toggle button[aria-pressed='true'].present { background: var(--success-surface); color: var(--success-text); border-color: transparent; font-weight: 600; }
+.ac-toggle button[aria-pressed='true'].absent { background: var(--danger-surface); color: var(--danger-text); border-color: transparent; font-weight: 600; }
+.ac-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin: 0 0 1rem; }
+.ac-stats > div { background: var(--raised); border-radius: 0.75rem; padding: 0.7rem 0.9rem; }
+.ac-stats dt { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ac-stats dd { margin: 0.2rem 0 0; font-size: 1.35rem; font-weight: 700; }
+.ac-bar { height: 0.45rem; border-radius: 999px; background: var(--sunken); overflow: hidden; min-width: 5rem; }
+.ac-bar > span { display: block; height: 100%; background: var(--primary); }
+.ac-check { display: flex; align-items: center; gap: 0.5rem; }
+.ac-sticky-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.85rem; }
+.rs-current { margin-bottom: 0.75rem; }

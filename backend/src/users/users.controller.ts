@@ -14,32 +14,32 @@ export class UsersController {
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  list() { return this.admin.listStaff(); }
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
+  list(@Req() req: any) { return this.admin.listStaff(req.user); }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   create(@Req() req: any, @Body() body: { email: string; role: string; departmentId?: number }) {
-    return this.admin.createAccount(req.user.id, body);
+    return this.admin.createAccount(req.user, body);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: any,
     @Body() body: { isActive?: boolean; role?: string; departmentId?: number },
   ) {
-    return this.admin.updateAccount(id, req.user.id, body);
+    return this.admin.updateAccount(id, req.user, body);
   }
 
   @Post(':id/reset-password')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD)
   resetPassword(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.admin.issueResetToken(id, req.user.id);
+    return this.admin.issueResetToken(id, req.user);
   }
 
   /** Public: use a one-time reset token to set a new password */
