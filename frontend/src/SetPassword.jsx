@@ -6,7 +6,7 @@ import './academics.css';
  * Public page opened from a staff setup / reset link: /set-password?token=…
  * The token is single-use; the server stores only its hash and the new password as a bcrypt hash.
  */
-export default function SetPassword({ onDone }) {
+export default function SetPassword({ onDone, endedSession = false }) {
   const token = new URLSearchParams(window.location.search).get('token') ?? '';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -29,6 +29,11 @@ export default function SetPassword({ onDone }) {
     <main className="grid min-h-screen place-items-center p-4">
       <section className="forum-section" style={{ width: 'min(28rem, 100%)' }} aria-labelledby="set-password-heading">
         <h1 id="set-password-heading" style={{ marginTop: 0 }}>Set your password</h1>
+        {endedSession && (
+          <p role="status" className="forum-notice">
+            The account that was signed in on this browser has been signed out. This link only sets the password for the new account.
+          </p>
+        )}
         {!token ? (
           <p role="alert" className="forum-error">This link is incomplete. Ask your administrator or department head for a new setup link.</p>
         ) : state.status === 'done' ? (

@@ -5,6 +5,9 @@ import { api } from './services/api';
 import { choose } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
+jest.mock('@react-oauth/google', () => ({
+  GoogleLogin: () => <button type="button">Mock Google Login</button>,
+}));
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const TOTAL_PAGES = 7;
@@ -51,6 +54,62 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.removeItem('accessToken');
+  window.history.replaceState({}, '', '/');
+});
+
+describe('staff setup link', () => {
+  beforeEach(() => {
+    // resetAllMocks clears jest.setup's browser stubs; the login page needs them.
+    window.matchMedia.mockImplementation((query) => ({
+      matches: false, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+    }));
+    window.ResizeObserver.mockImplementation(() => ({ observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() }));
+  });
+
+  it('signs out the admin session in this browser instead of opening the admin workspace', async () => {
+    localStorage.setItem('accessToken', 'admin-token');
+    window.history.replaceState({}, '', '/set-password?token=setup-123');
+    api.get.mockResolvedValue({ data: { user: { id: 1, email: 'admin@example.edu', role: 'ADMIN' } } });
+
+    render(<BrowserRouter><App /></BrowserRouter>);
+
+    expect(screen.getByRole('heading', { name: 'Set your password' })).toBeInTheDocument();
+    expect(screen.getByText(/has been signed out/)).toBeInTheDocument();
+    expect(localStorage.getItem('accessToken')).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith('/auth/me', expect.anything());
+    expect(screen.queryByRole('link', { name: 'Publish Result' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Manage Staff' })).not.toBeInTheDocument();
+
+    api.post.mockResolvedValue({ data: { message: 'Password updated successfully' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'staff-pass-1' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'staff-pass-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/set-password', { token: 'setup-123', newPassword: 'staff-pass-1' }));
+
+    // After setting the password the staff member lands on the login page, never on the admin's workspace.
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Publish Result' })).not.toBeInTheDocument();
+  });
+
+  it('shows no sign-out notice when nobody was signed in', () => {
+    window.history.replaceState({}, '', '/set-password?token=setup-123');
+    render(<BrowserRouter><App /></BrowserRouter>);
+    expect(screen.getByRole('heading', { name: 'Set your password' })).toBeInTheDocument();
+    expect(screen.queryByText(/has been signed out/)).not.toBeInTheDocument();
+  });
+
+  it('signs this tab out when the session ends in another tab', async () => {
+    renderAppAsAdmin();
+    expect(await screen.findByRole('link', { name: 'Publish Result' })).toBeInTheDocument();
+
+    localStorage.removeItem('accessToken');
+    fireEvent(window, new StorageEvent('storage', { key: 'accessToken', oldValue: 'token', newValue: null }));
+
+    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
+    expect(screen.getByText('You were signed out in another tab.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Publish Result' })).not.toBeInTheDocument();
+  });
 });
 
 it('shows Publish Result only in admin navigation', async () => {

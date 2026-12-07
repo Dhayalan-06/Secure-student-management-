@@ -120,6 +120,7 @@ export default function ManageStaff({ isAdmin }) {
         {link && (
           <div className="ac-callout" role="status">
             <p><strong>Setup link for {link.email}</strong> — share it privately. It works once and expires on {new Date(link.expiresAt).toLocaleString('en-IN')}.</p>
+            <p className="forum-hint">Send it to {link.email}. Opening it in this browser signs you out first, so it never shows your account. To try it yourself, use a private window.</p>
             <div className="ac-copy">
               <input readOnly value={link.url} aria-label="Setup link" onFocus={(e) => e.target.select()} />
               <button type="button" onClick={() => navigator.clipboard?.writeText(link.url).then(() => setNotice('Link copied.'))}>Copy</button>

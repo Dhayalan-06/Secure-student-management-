@@ -160,8 +160,12 @@ export default function App() {
   const navigate = useNavigate();
   const path = pathname.toLowerCase().replace(/\/+$/, '');
   const mode = path === '/register' ? 'register' : 'login';
+  // A setup link sets the password of someone else's account, so it must never open inside the
+  // session already signed in on this browser (for example the admin who created the link).
+  const isSetPasswordPage = path === '/set-password';
+  const [setupLinkEndedSession, setSetupLinkEndedSession] = useState(false);
   const [isDark, setIsDark] = useState(() => document.documentElement.dataset.theme === 'dark');
-  const [checkingSession, setCheckingSession] = useState(() => Boolean(localStorage.getItem('accessToken')));
+  const [checkingSession, setCheckingSession] = useState(() => !isSetPasswordPage && Boolean(localStorage.getItem('accessToken')));
   const [email, setEmail] = useState(() => localStorage.getItem('student_remember_email') || '');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('student_remember_email')));
@@ -260,8 +264,33 @@ export default function App() {
     }
   }
 
+  // Runs before paint: end any signed-in session before the setup page is shown.
+  useLayoutEffect(() => {
+    if (!isSetPasswordPage || !localStorage.getItem('accessToken')) return;
+    localStorage.removeItem('accessToken');
+    setUser(null);
+    setStudents([]);
+    setFees([]);
+    setSetupLinkEndedSession(true);
+  }, [isSetPasswordPage]);
+
+  // Signing out in one tab (or through a setup link) signs out every other open tab too.
   useEffect(() => {
-    if (!localStorage.getItem('accessToken')) return;
+    if (!user) return;
+    function handleStorage(event) {
+      if ((event.key !== 'accessToken' && event.key !== null) || localStorage.getItem('accessToken')) return;
+      setUser(null);
+      setStudents([]);
+      setFees([]);
+      setError('You were signed out in another tab.');
+      navigate('/', { replace: true });
+    }
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [user, navigate]);
+
+  useEffect(() => {
+    if (isSetPasswordPage || !localStorage.getItem('accessToken')) return;
     const controller = new AbortController();
     loadMe(controller.signal).finally(() => {
       if (!controller.signal.aborted) setCheckingSession(false);
@@ -581,12 +610,12 @@ export default function App() {
     return pages;
   }
 
-  if (checkingSession) {
-    return <main className="grid min-h-screen place-items-center" aria-busy="true">Checking your session…</main>;
+  if (isSetPasswordPage) {
+    return <SetPassword endedSession={setupLinkEndedSession} onDone={() => navigate('/', { replace: true })} />;
   }
 
-  if (!user && path === '/set-password') {
-    return <SetPassword onDone={() => navigate('/', { replace: true })} />;
+  if (checkingSession) {
+    return <main className="grid min-h-screen place-items-center" aria-busy="true">Checking your session…</main>;
   }
 
   if (!user) {
