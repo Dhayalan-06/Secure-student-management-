@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { UserRole } from '../users/user.entity';
 import { assertDeptAccess } from '../common/utils/dept-scope';
 import { isTeaching } from '../common/utils/subject-access';
+import { returnedRows } from '../common/utils/returned-rows';
 
 @Injectable()
 export class FacultyService {
@@ -212,13 +213,13 @@ export class FacultyService {
     if (req.status !== 'pending') throw new BadRequestException('Request is no longer pending');
 
     const newStatus = action === 'approve' ? 'approved' : 'rejected';
-    const [updated] = await this.dataSource.query(
+    const [updated] = returnedRows(await this.dataSource.query(
       `UPDATE faculty_substitution_requests
        SET status = $2, approved_by = $3, updated_at = NOW()
        WHERE id = $1
        RETURNING id, status, approved_by AS "approvedBy"`,
       [id, newStatus, user.id],
-    );
+    ));
 
     // Write to audit trail
     await this.dataSource.query(
