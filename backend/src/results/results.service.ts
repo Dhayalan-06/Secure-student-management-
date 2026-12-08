@@ -43,9 +43,9 @@ export function conductFor(percentage: number): string {
 
 /**
  * Weighted mark out of 100: internal carries 40 and the end-semester exam 60, scaled from
- * each subject's own maximums (40 / 80 gives the familiar internal + external × 0.75).
+ * each subject's own maximums (40 / 100 gives internal + external × 0.6).
  */
-export function weightedTotal(internalMark: number, semesterMark: number, maxInternal = 40, maxSemester = 80): number {
+export function weightedTotal(internalMark: number, semesterMark: number, maxInternal = 40, maxSemester = 100): number {
   const internal = Number(maxInternal) > 0 ? (Number(internalMark) * 40) / Number(maxInternal) : 0;
   const external = Number(maxSemester) > 0 ? (Number(semesterMark) * 60) / Number(maxSemester) : 0;
   return internal + external;
@@ -133,7 +133,7 @@ export function sheetRow(row: any): MarksheetRow {
     internal: row.internalMark == null ? null : Number(row.internalMark),
     maxInternal: row.internalMark == null ? null : Number(row.maxInternal ?? 40),
     external: modern ? Number(row.semesterMark) : score !== null && Number.isFinite(score) ? score : null,
-    maxExternal: modern ? Number(row.maxSemester ?? 80) : 100,
+    maxExternal: modern ? Number(row.maxSemester ?? 100) : 100,
     total: total === null ? null : Number(total.toFixed(2)),
     grade,
     gradePoint: absent ? 0 : band?.gradePoint ?? null,
@@ -391,7 +391,7 @@ export class ResultsService {
     const code = `DEPT-${department.id}-SEM-${dto.semester}`;
     const [course] = await this.dataSource.query(
       `INSERT INTO subjects (semester, name, code, department_id, max_internal, max_semester)
-       VALUES ($1, $2, $3, $4, 40, 80)
+       VALUES ($1, $2, $3, $4, 40, 100)
        ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name,
          max_internal = EXCLUDED.max_internal, max_semester = EXCLUDED.max_semester
        RETURNING id, semester, name, code, max_internal AS "maxInternal", max_semester AS "maxSemester"`,
@@ -409,7 +409,7 @@ export class ResultsService {
     const code = `D${dto.departmentId}S${dto.semester}-${dto.code.trim().toUpperCase()}`;
     const [subject] = await this.dataSource.query(
       `INSERT INTO subjects (semester, name, code, department_id, max_internal, max_semester)
-       VALUES ($1, $2, $3, $4, 40, 80)
+       VALUES ($1, $2, $3, $4, 40, 100)
        ON CONFLICT (code) DO NOTHING
        RETURNING id, semester, name, code, department_id AS "departmentId",
          max_internal AS "maxInternal", max_semester AS "maxSemester"`,
@@ -527,7 +527,7 @@ export class ResultsService {
     }
     if (teaching) assertDeptAccess(user, student.departmentId);
     const maxInternal = Number(subject.maxInternal ?? 40);
-    const maxSemester = Number(subject.maxSemester ?? 80);
+    const maxSemester = Number(subject.maxSemester ?? 100);
     if (dto.internalMark > maxInternal) throw new BadRequestException(`Internal mark cannot exceed ${maxInternal}`);
     if (dto.semesterMark > maxSemester) throw new BadRequestException(`External mark cannot exceed ${maxSemester}`);
     if (teaching) {
@@ -626,7 +626,7 @@ export class ResultsService {
   private withGrade(row: any) {
     const internalMark = Number(row.internalMark);
     const semesterMark = Number(row.semesterMark);
-    const total = weightedTotal(internalMark, semesterMark, row.maxInternal ?? 40, row.maxSemester ?? 80);
+    const total = weightedTotal(internalMark, semesterMark, row.maxInternal ?? 40, row.maxSemester ?? 100);
     const percentage = total;
     const isAbsent = row.isAbsent === true;
     const band = bandFor(percentage);

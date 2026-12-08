@@ -108,8 +108,9 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
   it('applies the grade cut-offs exactly at a boundary and just below it', async () => {
     stub(
       [
-        { ...base, subjectId: 1, subjectCode: 'A', subjectName: 'At 50', semester: 1, internalMark: 20, semesterMark: 40, published: true },
-        { ...base, subjectId: 2, subjectCode: 'B', subjectName: 'At 49.25', semester: 1, internalMark: 20, semesterMark: 39, published: true },
+        // Out of 100 external: 20 + 50 × 0.6 = 50 and 20 + 49 × 0.6 = 49.4.
+        { ...base, subjectId: 1, subjectCode: 'A', subjectName: 'At 50', semester: 1, internalMark: 20, semesterMark: 50, published: true },
+        { ...base, subjectId: 2, subjectCode: 'B', subjectName: 'At 49.4', semester: 1, internalMark: 20, semesterMark: 49, published: true },
       ],
       [
         { markId: 1, semester: 2, subjectCode: 'C', subjectName: 'At 91', score: 100, internalMark: 31 },
@@ -119,7 +120,7 @@ describe('Semester marksheets and the Consolidated Marks Memo', () => {
     );
     const sheets = await results.sheets(admin, 'R-1');
     expect(sheets.semesters[0].rows.map(row => [row.total, row.grade, row.result]))
-      .toEqual([[50, 'C', 'PASS'], [49.25, 'U', 'RA']]);
+      .toEqual([[50, 'C', 'PASS'], [49.4, 'U', 'RA']]);
     // The arrear stays out of the SGPA: only the cleared C (5 points) counts.
     expect(sheets.semesters[0].totals).toMatchObject({ result: 'RA', reappear: 1, sgpa: 5, credits: 3, hasArrears: true });
     expect(sheets.semesters[1].rows.map(row => [row.total, row.grade, row.result]))

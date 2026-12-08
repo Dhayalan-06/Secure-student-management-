@@ -18,7 +18,7 @@ export class SaveMarkDto {
   @Min(0)
   internalMark: number;
 
-  /** Upper limit is the subject's max_semester (80 by default), checked in ResultsService. */
+  /** Upper limit is the subject's max_semester (100 by default), checked in ResultsService. */
   @Type(() => Number)
   @IsInt()
   @Min(0)

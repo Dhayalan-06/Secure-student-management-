@@ -5,7 +5,7 @@ import { choose } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 
-const SUBJECT = { id: 80, name: 'Engineering Chemistry', code: 'CY3151', semester: 1, departmentId: 5, departmentName: 'IT', maxInternal: 40, maxSemester: 80, credits: 3 };
+const SUBJECT = { id: 80, name: 'Engineering Chemistry', code: 'CY3151', semester: 1, departmentId: 5, departmentName: 'IT', maxInternal: 40, maxSemester: 100, credits: 3 };
 const sheet = {
   subject: SUBJECT,
   students: [
@@ -19,9 +19,13 @@ beforeEach(() => {
   api.get.mockImplementation((url) => Promise.resolve({ data: url === '/attendance/subjects' ? [SUBJECT] : sheet }));
 });
 
-test('weights marks like the server: internal to 40, end-semester to 60', () => {
-  expect(weightedTotal(40, 80)).toBe(100);
-  expect(weightedTotal(20, 40)).toBe(50);
+test('weights marks like the server: internal out of 40 in full, 60% of the end-semester mark out of 100', () => {
+  expect(weightedTotal(40, 100)).toBe(100);
+  expect(weightedTotal(30, 70)).toBe(72);
+  expect(weightedTotal(20, 50)).toBe(50);
+  expect(weightedTotal(0, 100)).toBe(60);
+  // A subject with its own maximums is still scaled to 40 + 60.
+  expect(weightedTotal(40, 80, 40, 80)).toBe(100);
   expect(weightedTotal(10, 40, 20, 100)).toBe(44);
 });
 
@@ -41,7 +45,7 @@ test('staff enter marks for an unpublished student, cannot edit a published one,
   expect(screen.getByText(/1 row needs whole-number marks/)).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText('Internal mark for Anu'), { target: { value: '36' } });
-  expect(screen.getByText('A+')).toBeInTheDocument(); // 36 + 70 × 60/80 = 88.5
+  expect(screen.getByText('A')).toBeInTheDocument(); // 36 + 70 × 0.6 = 78
   fireEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
   await screen.findByText(/Saved marks for 1 student/);
   expect(api.post).toHaveBeenCalledWith('/results/marks', { studentId: 1, subjectId: 80, internalMark: 36, semesterMark: 70, isAbsent: false });

@@ -10,7 +10,10 @@ const errorText = (error) => {
   const message = error?.response?.data?.message;
   return Array.isArray(message) ? message.join(' ') : message || 'Request failed. Please try again.';
 };
-const score = (internal, external) => Number(internal) + Number(external) * 0.75;
+/** Internal is out of 40 and counted in full; external is out of 100 and counts for 60%. */
+const INTERNAL_MAX = 40;
+const EXTERNAL_MAX = 100;
+const score = (internal, external) => Number(internal) + Number(external) * 0.6;
 
 async function loadPublicationStatuses(studentIds, signal) {
   if (!studentIds.length) return [];
@@ -113,8 +116,8 @@ export default function IssueResults({ initialEdit = null }) {
     const row = entries[subject.id];
     return row && row.internal !== '' && row.external !== '' &&
       Number.isInteger(Number(row.internal)) && Number.isInteger(Number(row.external)) &&
-      Number(row.internal) >= 0 && Number(row.internal) <= 40 &&
-      Number(row.external) >= 0 && Number(row.external) <= 80;
+      Number(row.internal) >= 0 && Number(row.internal) <= INTERNAL_MAX &&
+      Number(row.external) >= 0 && Number(row.external) <= EXTERNAL_MAX;
   });
   const changed = subjects.some((subject) => {
     const row = entries[subject.id];
@@ -136,7 +139,7 @@ export default function IssueResults({ initialEdit = null }) {
   }
 
   function editMark(subjectId, field, value) {
-    const maximum = field === 'internal' ? 40 : 80;
+    const maximum = field === 'internal' ? INTERNAL_MAX : EXTERNAL_MAX;
     const bounded = value === '' || !Number.isFinite(Number(value)) ? ''
       : String(Math.min(maximum, Math.max(0, Number(value))));
     setEntries((current) => ({ ...current, [subjectId]: { ...current[subjectId], [field]: bounded } }));
@@ -262,15 +265,15 @@ export default function IssueResults({ initialEdit = null }) {
         {loadingMarks ? <p role="status">Loading department subjects…</p> : subjects.length === 0 ?
           <p>No subjects are configured for this department in semester {semester}.</p> :
           <form onSubmit={save}><div className="student-register__scroll" role="region" tabIndex={0} aria-label="Subject marks"><table>
-            <thead><tr><th>Subject</th><th>Internal (40)</th><th>External (80)</th><th>Weighted total (100)</th></tr></thead>
+            <thead><tr><th>Subject</th><th>Internal (40)</th><th>External (100, 60% counted)</th><th>Weighted total (100)</th></tr></thead>
             <tbody>{subjects.map((subject) => { const row = entries[subject.id] || { internal: '', external: '' };
               const rowValid = row.internal !== '' && row.external !== '' &&
                 Number.isInteger(Number(row.internal)) && Number.isInteger(Number(row.external)) &&
-                Number(row.internal) >= 0 && Number(row.internal) <= 40 &&
-                Number(row.external) >= 0 && Number(row.external) <= 80;
+                Number(row.internal) >= 0 && Number(row.internal) <= INTERNAL_MAX &&
+                Number(row.external) >= 0 && Number(row.external) <= EXTERNAL_MAX;
               return <tr key={subject.id}><th scope="row">{subject.name} ({subject.code})</th>
                 <td data-label="Internal (40)"><input aria-label={`${subject.name} internal marks`} type="number" min="0" max="40" step="1" required readOnly={lockedInternal.includes(subject.id)} value={row.internal} onChange={(event) => editMark(subject.id, 'internal', event.target.value)} /></td>
-                <td data-label="External (80)"><input aria-label={`${subject.name} external marks`} type="number" min="0" max="80" step="1" required value={row.external} onChange={(event) => editMark(subject.id, 'external', event.target.value)} /></td>
+                <td data-label="External (100)"><input aria-label={`${subject.name} external marks`} type="number" min="0" max={EXTERNAL_MAX} step="1" required value={row.external} onChange={(event) => editMark(subject.id, 'external', event.target.value)} /></td>
                 <td data-label="Weighted total" className="student-register__number">{rowValid ? score(row.internal, row.external).toFixed(2) : '—'}</td></tr>;
             })}</tbody>
           </table></div><button className="student-register__primary" disabled={busy || !valid || !changed}>Save draft marks</button></form>}

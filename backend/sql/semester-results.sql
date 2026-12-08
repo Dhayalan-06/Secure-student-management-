@@ -57,7 +57,7 @@ DO $$ BEGIN
     INSERT INTO subjects (semester, name, code, department_id, max_internal, max_semester)
     SELECT m.sem_no, MIN(m.course_name),
            'IMP-D' || d.id || '-S' || m.sem_no || '-' || m.course_code,
-           d.id, 40, 80
+           d.id, 40, 100
     FROM student_marks m JOIN departments d ON LOWER(d.name) = LOWER(m.dept)
     WHERE m.sem_no BETWEEN 1 AND 8 AND m.course_code IS NOT NULL
     GROUP BY d.id, m.sem_no, m.course_code
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS semester_marks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_semester_marks_student_id ON semester_marks(student_id);
-UPDATE subjects SET max_internal = 40, max_semester = 80
+UPDATE subjects SET max_internal = 40, max_semester = 100
 WHERE code LIKE 'DEPT-%' AND NOT EXISTS (
   SELECT 1 FROM semester_marks sm WHERE sm.subject_id = subjects.id
 );
