@@ -7,7 +7,7 @@ export interface MarksheetRow {
   /** Internal assessment mark and its maximum; null when the record has none. */
   internal: number | null;
   maxInternal: number | null;
-  /** End-semester exam mark and its maximum (80 for published marks, 100 for imported sheets). */
+  /** End-semester exam mark and its maximum (100 for both published marks and imported sheets). */
   external: number | null;
   maxExternal: number | null;
   /** Weighted mark out of 100 — the value the grade is computed from. */

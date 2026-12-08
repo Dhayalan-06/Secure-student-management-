@@ -13,6 +13,7 @@
     "verify:department-heads": "node scripts/verify-department-heads.cjs",
     "db:department-heads": "node scripts/apply-department-heads.cjs",
     "db:academic-rules": "node scripts/apply-academic-rules.cjs",
+    "db:external-marks-100": "node scripts/apply-external-marks-100.cjs",
     "test": "jest",
     "db:backfill-current-semester": "node scripts/backfill-current-semester.cjs"
   },

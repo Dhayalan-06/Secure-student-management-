@@ -5,7 +5,7 @@ import { choose } from './testSelect.js';
 
 jest.mock('./services/api', () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 const student = { id: 3, name: 'Mira', registrationNumber: 'REG-3', department: 'CSE' };
-const subject = { id: 5, name: 'Mathematics', code: 'IMP-D2-S1-M101', departmentId: 2, semester: 1, maxInternal: 40, maxSemester: 80 };
+const subject = { id: 5, name: 'Mathematics', code: 'IMP-D2-S1-M101', departmentId: 2, semester: 1, maxInternal: 40, maxSemester: 100 };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -97,19 +97,19 @@ async function openStudent() {
 }
 
 test('limits both fields and saves weighted subject marks', async () => {
-  api.post.mockResolvedValue({ data: { subjectId: 5, internalMark: 40, semesterMark: 80, total: 100 } });
+  api.post.mockResolvedValue({ data: { subjectId: 5, internalMark: 40, semesterMark: 100, total: 100 } });
   const internal = await openStudent();
   expect(internal).toHaveValue(null);
   expect(internal).toHaveAttribute('max', '40');
   const external = screen.getByLabelText('Mathematics external marks');
-  expect(external).toHaveAttribute('max', '80');
+  expect(external).toHaveAttribute('max', '100');
   fireEvent.change(internal, { target: { value: '41' } });
   expect(internal).toHaveValue(40);
-  fireEvent.change(external, { target: { value: '81' } });
-  expect(external).toHaveValue(80);
+  fireEvent.change(external, { target: { value: '101' } });
+  expect(external).toHaveValue(100);
   fireEvent.click(screen.getByRole('button', { name: 'Save draft marks' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/results/marks', {
-    studentId: 3, subjectId: 5, internalMark: 40, semesterMark: 80,
+    studentId: 3, subjectId: 5, internalMark: 40, semesterMark: 100,
   }));
   expect(screen.getByText('100.00%')).toBeInTheDocument();
   expect(screen.getByText('10.00')).toBeInTheDocument();

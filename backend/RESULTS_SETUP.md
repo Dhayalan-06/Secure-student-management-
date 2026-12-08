@@ -20,8 +20,11 @@ is empty, `sql/backfill-imported-internal-marks.sql` fills it once with random m
 from 0 to 40; existing values are never overwritten. New students enter internal
 marks in Issue Results. Semester 8 subjects can be added by an administrator in
 Issue Results because the imported catalogue contains only semesters 1 through 7.
-New semester results use fixed maxima of 40 internal and 80 external. Their weighted
-percentage is `internal + external * 0.75`; CGPA is that percentage divided by 10.
+New semester results use fixed maxima of 40 internal and 100 external. Only 60% of the
+external mark is counted, so the weighted percentage is `internal + external * 0.6`
+(for example 40 + 100 × 0.6 = 100). Subjects that were out of 80 are moved to 100, and
+their saved external marks are rescaled × 1.25, by `npm run db:external-marks-100`.
+SGPA and CGPA are credit-weighted grade-point averages (see `src/results/grading.ts`).
 
 Existing student records initially have an empty registration number. An administrator assigns the institution-issued hall ticket or registration number when creating or editing a student. Leading zeroes are preserved. The API trims surrounding whitespace and stores letters in uppercase. Each assigned number is unique. Clearing it in the admin editor disables lookup for that record.
 

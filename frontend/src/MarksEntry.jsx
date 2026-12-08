@@ -8,7 +8,7 @@ import './academics.css';
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** Same weighting as the server: internal scaled to 40, end-semester scaled to 60. */
-export function weightedTotal(internal, external, maxInternal = 40, maxSemester = 80) {
+export function weightedTotal(internal, external, maxInternal = 40, maxSemester = 100) {
   return (Number(internal) * 40) / maxInternal + (Number(external) * 60) / maxSemester;
 }
 

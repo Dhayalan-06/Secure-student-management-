@@ -415,7 +415,7 @@ function Marksheet({ record, canEdit, close }) {
       if (editor === 'subject') {
         const { data: subject } = await api.post('/results/subjects', {
           name: form.name.trim(), code: form.code.trim().toUpperCase(), semester,
-          maxInternal: 40, maxSemester: 80,
+          maxInternal: 40, maxSemester: 100,
         });
         setSubjects(current => [...current.filter(item => item.id !== subject.id), subject]);
         setEditor(null);
@@ -481,7 +481,7 @@ function Marksheet({ record, canEdit, close }) {
               <>
                 <label>Subject name<input name="name" minLength={2} maxLength={120} required /></label>
                 <label>Subject code<input name="code" minLength={2} maxLength={30} pattern="[A-Za-z0-9._\-]+" required /></label>
-                <p>Marks are out of 40 internal and 80 exam.</p>
+                <p>Marks are out of 40 internal and 100 exam (60% of the exam mark is counted).</p>
               </>
             ) : (
               <>

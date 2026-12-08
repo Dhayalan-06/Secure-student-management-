@@ -35,10 +35,11 @@ describe('Result publication', () => {
   it('replaces an imported semester only when its new marks are released', async () => {
     const legacy = [1, 2].map(semester => ({ studentId: 3, semester, markId: semester, score: 70 }));
     const modern = [1, 2].map(semester => ({ studentId: 3, subjectId: semester, semester,
-      published: semester === 1, internalMark: 39, semesterMark: 78 }));
+      published: semester === 1, internalMark: 39, semesterMark: 98 }));
     query.mockResolvedValueOnce(modern).mockResolvedValueOnce(legacy);
     const report = await service.lookup({ id: 7, role: UserRole.STUDENT }, 'A-1');
-    expect(report.marks).toMatchObject([{ semester: 1, total: 97.5 }, { semester: 2, imported: true, score: 70 }]);
+    // 39 + 98 × 0.6 = 97.8 (subjects default to an external maximum of 100).
+    expect(report.marks).toMatchObject([{ semester: 1, total: 97.8 }, { semester: 2, imported: true, score: 70 }]);
   });
 
   it('includes imported releases and drafts in the status for the listed students', async () => {
@@ -151,13 +152,42 @@ describe('Result publication', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects external marks above 80 before changing stored marks', async () => {
+  it('rejects external marks above 100 before changing stored marks', async () => {
     query.mockResolvedValueOnce([{ id: 1, semester: 1, departmentId: 2 }])
       .mockResolvedValueOnce([{ id: 3, departmentId: 2 }]);
     await expect(service.saveMark({ role: UserRole.ADMIN }, {
-      studentId: 3, subjectId: 1, internalMark: 40, semesterMark: 81,
-    })).rejects.toThrow(BadRequestException);
+      studentId: 3, subjectId: 1, internalMark: 40, semesterMark: 101,
+    })).rejects.toThrow('External mark cannot exceed 100');
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts an external mark of 100 on a subject out of 100', async () => {
+    query.mockResolvedValueOnce([{ id: 1, semester: 1, departmentId: 2, maxInternal: 40, maxSemester: 100 }])
+      .mockResolvedValueOnce([{ id: 3, departmentId: 2 }])
+      .mockResolvedValue([{ studentId: 3, subjectId: 1, internalMark: 40, semesterMark: 100,
+        maxInternal: 40, maxSemester: 100, published: false }]);
+    await expect(service.saveMark({ role: UserRole.ADMIN }, {
+      studentId: 3, subjectId: 1, internalMark: 40, semesterMark: 100,
+    })).resolves.toMatchObject({ total: 100, grade: 'O' });
+  });
+
+  it.each([
+    [40, 100, 100, 'O'],
+    [30, 70, 72, 'A'],
+    [20, 50, 50, 'C'],
+    [0, 100, 60, 'B'],
+  ])('counts internal %s/40 in full and 60%% of external %s/100: total %s, grade %s', async (internalMark, semesterMark, total, grade) => {
+    query.mockResolvedValue([{ studentId: 3, studentName: 'A', subjectId: 1, semester: 1, credits: 3,
+      internalMark, semesterMark, maxInternal: 40, maxSemester: 100, published: true }]);
+    const report = await service.lookup({ id: 1, role: UserRole.ADMIN }, 'A-1');
+    expect(report.marks[0]).toMatchObject({ total, grade, result: 'PASS' });
+  });
+
+  it('fails a subject one weighted mark under the pass mark', async () => {
+    query.mockResolvedValue([{ studentId: 3, studentName: 'A', subjectId: 1, semester: 1, credits: 3,
+      internalMark: 19, semesterMark: 50, maxInternal: 40, maxSemester: 100, published: true }]);
+    const report = await service.lookup({ id: 1, role: UserRole.ADMIN }, 'A-1');
+    expect(report.marks[0]).toMatchObject({ total: 49, grade: 'U', result: 'RA' });
   });
 
   it('rejects marks above the subject maximum, whatever it is', async () => {
